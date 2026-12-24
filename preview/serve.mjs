@@ -12,7 +12,8 @@ const port = Number(process.env.PORT) || 4321;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 // Real songs need the keys in .env.local. Without them the page keeps its sample songs.
-try { process.loadEnvFile(join(here, '../.env.local')); } catch { /* no keys yet */ }
+const keys = await readFile(join(here, '../.env.local'), 'utf8').catch(() => '');
+for (const [, key, value] of keys.matchAll(/^\s*(SPOTIFY_\w+)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
 const { handleSongs } = await import('../lib/songs-api.mjs').catch(() => ({}));
 
 createServer(async (req, res) => {
