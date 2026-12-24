@@ -1,6 +1,19 @@
 /* Studio: renderer, soft boxes, floor shadow. */
 {
 const T = THREE, Rb = window.Rb;
+/* Same light, less arithmetic. Lights that cannot reach a pixel are skipped, and a pixel whose six spread-out shadow looks agree does not take the other eleven. */
+{
+  const C = T.ShaderChunk, swap = (k, a, b) => { if (!C[k].includes(a)) console.warn('three.js changed, not optimised:', k); C[k] = C[k].replace(a, b); };
+  const facing = '( dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0 )', call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+  swap('lights_fragment_begin', 'getSpotLightInfo( spotLight, geometryPosition, directLight );', `if ( spotLight.color == vec3( 0.0 ) ) directLight.visible = false; else getSpotLightInfo( spotLight, geometryPosition, directLight );\n\t\tdirectLight.visible = directLight.visible && ${facing};`);
+  swap('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.visible = ${facing};`);
+  C.lights_fragment_begin = C.lights_fragment_begin.split(call).join('if ( directLight.visible ) ' + call);
+  const pcf = C.shadowmap_pars_fragment, from = pcf.indexOf('shadow = (', pcf.indexOf('SHADOWMAP_TYPE_PCF )')), end = pcf.indexOf('( 1.0 / 17.0 );', from) + 15, look = (x, y) => `texture2DCompare( shadowMap, shadowCoord.xy + vec2( ${x}, ${y} ), shadowCoord.z )`;
+  if (from < 0 || end < from) console.warn('three.js changed, shadow lookups not optimised'); else {
+    const first = [['dx0', 'dy0'], ['dx1', 'dy0'], ['dx0', 'dy1'], ['dx1', 'dy1'], ['dx2', '0.0'], ['dx3', '0.0']], rest = [['0.0', 'dy0'], ['dx2', 'dy2'], ['0.0', 'dy2'], ['dx3', 'dy2'], ['dx0', '0.0'], ['0.0', '0.0'], ['dx1', '0.0'], ['dx2', 'dy3'], ['0.0', 'dy3'], ['dx3', 'dy3'], ['0.0', 'dy1']], sum = l => l.map(q => look(...q)).join(' + ');
+    C.shadowmap_pars_fragment = pcf.slice(0, from) + `shadow = ${sum(first)};\n\t\t\tif ( shadow > 0.5 && shadow < 5.5 ) shadow = ( shadow + ${sum(rest)} ) * ( 1.0 / 17.0 ); else shadow *= ( 1.0 / 6.0 );` + pcf.slice(end);
+  }
+}
 function studio(canvas) {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: false });
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
@@ -30,7 +43,7 @@ float softFloor() {
 float softFloor() { return 1.0; }
 #endif
 void main() {`).replace('getShadowMask()', 'softFloor()'); };
-  const floor = new T.Mesh(new T.PlaneGeometry(6.4, 6).rotateX(-Math.PI / 2), fm); floor.receiveShadow = true;
+  const floor = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fm); floor.scale.set(6.4, 1, 6); // app.js shrinks it to where shadows fall floor.receiveShadow = true;
   // where the soles meet the floor
   const blob = Rb.canvas(128, 128, g => { const q = g.createRadialGradient(64, 64, 4, 64, 64, 63); q.addColorStop(0, 'rgba(0,0,0,.62)'); q.addColorStop(.45, 'rgba(0,0,0,.34)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
   const ao = new T.Group(), up = new T.Vector3(); for (const f of ['ftL', 'ftR']) { const m = new T.Mesh(new T.PlaneGeometry(.23, .46).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: Rb.tex(blob), transparent: true, depthWrite: false })); m.position.y = .002; ao.add(m); m.foot = f; }
