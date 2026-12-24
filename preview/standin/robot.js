@@ -255,7 +255,7 @@ const REST = { hx: 0, hy: -.012, hz: 0, hrx: 0, hry: 0, hrz: 0, wx: .02, wy: 0, 
 const now = { ...REST }, e3 = new T.Euler(), foot = V(), tipL = V(), tipR = V();
 let prevHead = V(), prevVel = V();
 function pose(p, dt, rate = 9) {
-  const k = 1 - Math.exp(-rate * dt); for (const n in REST) now[n] += ((p[n] ?? REST[n]) - now[n]) * k;
+  const k = 1 - Math.exp(-rate * dt); for (const n in REST) now[n] += ((p[n] ?? REST[n]) - now[n]) * (p.plant && /^f[lr][xyz]$/.test(n) ? 1 : k); // planted feet do not lag, so they do not slide
   const n = now, set = (b, x, y, z, o = 'XYZ') => B[b].quaternion.setFromEuler(e3.set(x, y, z, o));
   B.hips.position.set(n.hx, .95 + n.hy, n.hz); set('hips', n.hrx, n.hry, n.hrz); set('waist', n.wx, n.wy, n.wz); set('chest', n.cx, n.cy, n.cz); set('neck', n.nx * .4, n.ny * .4, n.nz * .4); set('head', n.nx * .6, n.ny * .6, n.nz * .6);
   root.updateMatrixWorld(true);
