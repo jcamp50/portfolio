@@ -23,7 +23,8 @@ function ringAt(rings, t) {
   }
   return o;
 }
-function loft({ rings, rows = 48, seg = 56, disp, weights, axis }) {
+// Shapes are worked out finely, so the shading is right, and then built from every second row and column: a quarter of the triangles for the same look. 'full' keeps them all.
+function loft({ rings, rows = 48, seg = 56, disp, weights, axis, full }) {
   const P = [], U = [], I = [], SI = [], SW = [], ys = rings.map(r => r.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
   for (let i = 0; i <= rows; i++) {
     const r = ringAt(rings, i / rows);
@@ -44,7 +45,13 @@ function loft({ rings, rows = 48, seg = 56, disp, weights, axis }) {
   g.computeVertexNormals();
   const N = g.attributes.normal;
   for (let i = 0; i <= rows; i++) { const a = i * (seg + 1), b = a + seg, v = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z); }
-  return g;
+  return full || weights || rows % 2 || seg % 2 ? g : halved(g, rows, seg);
+}
+function halved(g, rows, seg) {
+  const I = [], m = seg / 2 + 1, o = new T.BufferGeometry();
+  for (const k in g.attributes) { const s = g.attributes[k], a = new Float32Array(m * (rows / 2 + 1) * s.itemSize); let n = 0; for (let i = 0; i <= rows; i += 2) for (let j = 0; j <= seg; j += 2) for (let d = 0; d < s.itemSize; d++) a[n++] = s.array[(i * (seg + 1) + j) * s.itemSize + d]; o.setAttribute(k, new T.BufferAttribute(a, s.itemSize)); }
+  for (let i = 0; i < rows / 2; i++) for (let j = 0; j < seg / 2; j++) { const q = i * m + j; I.push(q, q + 1, q + m + 1, q, q + m + 1, q + m); }
+  o.setIndex(I); return o;
 }
 const R = (y, rx, rz = rx, x = 0, z = 0, p = 2) => ({ y, rx, rz, x, z, p });
 
@@ -70,9 +77,10 @@ const MAT = {
   red: new T.MeshStandardMaterial({ color: '#d5221a', roughness: .75 })
 };
 const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
-const cyl = (r, h, m, axis, r2 = r) => { const g = new T.CylinderGeometry(r2, r, h, 40, 1); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return mesh(g, m); };
+const round = r => Math.min(40, Math.max(12, 2 * Math.ceil(Math.PI / Math.sqrt(.0004 / r) / 2))); // enough sides to stay within .2 mm of a true circle
+const cyl = (r, h, m, axis, r2 = r) => { const g = new T.CylinderGeometry(r2, r, h, round(Math.max(r, r2)), 1); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return mesh(g, m); };
 const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
-const box = (w, h, d, r, m) => { const p = 5, g = loft({ rings: [R(-h / 2, .001, .001, 0, 0, p), R(-h / 2, w / 2 - r, d / 2 - r, 0, 0, p), R(-h / 2 + r, w / 2, d / 2, 0, 0, p), R(h / 2 - r, w / 2, d / 2, 0, 0, p), R(h / 2, w / 2 - r, d / 2 - r, 0, 0, p), R(h / 2, .001, .001, 0, 0, p)], rows: 20, seg: 40 }); return mesh(g, m); };
+const box = (w, h, d, r, m) => { const p = 5, g = loft({ rings: [R(-h / 2, .001, .001, 0, 0, p), R(-h / 2, w / 2 - r, d / 2 - r, 0, 0, p), R(-h / 2 + r, w / 2, d / 2, 0, 0, p), R(h / 2 - r, w / 2, d / 2, 0, 0, p), R(h / 2, w / 2 - r, d / 2 - r, 0, 0, p), R(h / 2, .001, .001, 0, 0, p)], rows: 20, seg: 40, full: true }); return mesh(g, m); };
 
 /* ---------- skeleton ---------- */
 const L = { ua: .285, fa: .255, th: .42, sh: .42 };
@@ -84,7 +92,7 @@ for (const [s, k] of [['L', 1], ['R', -1]]) {
   bone('th' + s, 'hips', .098 * k, -.03, 0); bone('sh' + s, 'th' + s, 0, -L.th, 0); bone('ft' + s, 'sh' + s, 0, -L.sh, 0);
 }
 root.updateMatrixWorld(true);
-const skel = new T.Skeleton(list);
+let skel; // made once the fingers exist
 const skinned = (g, m) => { const s = new T.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(skel, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; };
 
 /* ---------- the machine itself ---------- */
@@ -101,17 +109,31 @@ const side = (u, v) => [[u, v], [1 - u, v]].map(([a, b]) => [a, b]);
 MAT.head = moulded([[[.19, 0], [.19, .3], [.165, .36], [.165, .62], [.19, .68], [.19, .84], [0, .84]], [[.81, 0], [.81, .3], [.835, .36], [.835, .62], [.81, .68], [.81, .84], [1, .84]], [[.19, .84], [.3, .93], [.5, .955], [.7, .93], [.81, .84]]], [...side(.215, .2), ...side(.215, .74), ...side(.12, .74), ...side(.12, .14)], .46);
 MAT.limb = moulded([[[.24, 0], [.24, 1]], [[.76, 0], [.76, 1]], [[0, .84], [.24, .84]], [[.76, .84], [1, .84]], [[0, .16], [1, .16]]], [...side(.28, .3), ...side(.28, .74), ...side(.16, .3), ...side(.16, .74)], .7);
 
-const bare = { legs: [], arms: [], torso: [] };
+const bare = { legs: [], arms: [] }, shell = [];
+/* Many small parts of one material become a single mesh, so the graphics card is asked once instead of a hundred times. */
+function fuse(list, place, bones) { // place(mesh) gives its matrix; bones(mesh), if given, the joint it rides on
+  const by = new Map(), n3 = new T.Matrix3(), v = V(); for (const o of list) by.has(o.material) ? by.get(o.material).push(o) : by.set(o.material, [o]);
+  return [...by].map(([m, parts]) => {
+    let nv = 0, ni = 0; for (const { geometry: g } of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), S = bones && new Uint16Array(nv * 4), K = bones && new Float32Array(nv * 4); let a = 0, b = 0;
+    for (const o of parts) { const { position: p, normal: q, uv } = o.geometry.attributes, ix = o.geometry.index, M = place(o), c = ix ? ix.count : p.count; n3.getNormalMatrix(M);
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(P, (a + i) * 3); v.fromBufferAttribute(q, i).applyMatrix3(n3).normalize().toArray(N, (a + i) * 3); if (uv) { U[(a + i) * 2] = uv.getX(i); U[(a + i) * 2 + 1] = uv.getY(i); } if (bones) { S[(a + i) * 4] = bones(o); K[(a + i) * 4] = 1; } }
+      for (let i = 0; i < c; i++) I[b + i] = a + (ix ? ix.getX(i) : i); a += p.count; b += c; }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); if (bones) { g.setAttribute('skinIndex', new T.BufferAttribute(S, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(K, 4)); } g.setIndex(new T.BufferAttribute(I, 1));
+    const o = bones ? skinned(g, m) : mesh(g, m); if (!bones) { o.castShadow = parts[0].castShadow; o.receiveShadow = parts[0].receiveShadow; } return o; });
+}
+// The same for the parts of one prop that never move on their own. Anything in keep, and everything under it, is left alone.
+function still(g, keep = []) {
+  const list = [], stay = new Set(keep); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(); (function look(o) { for (const c of o.children) { if (stay.has(c) || !c.visible) continue; if (c.isMesh && !c.isSkinnedMesh && !c.isInstancedMesh && c.geometry.attributes.normal && !c.geometry.attributes.ao && !c.material.transparent && c.castShadow && c.receiveShadow) list.push(c); look(c); } })(g);
+  const all = new Set(list), free = list.filter(c => !c.children.some(k => !all.has(k))); if (free.length < 2) return g;
+  const made = fuse(free, o => new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)); for (const o of free) o.removeFromParent(); g.add(...made); return g;
+}
 {
   const put = (b, o, set) => { B[b].add(o); set && bare[set].push(o); return o; };
-  // torso
-  put('chest', mesh(loft({ rings: [R(-.17, .1, .085, 0, 0, 2.6), R(-.1, .135, .1, 0, 0, 2.8), R(.06, .165, .112, 0, 0, 3), R(.18, .165, .1, 0, 0, 3), R(.235, .12, .08, 0, 0, 2.6), R(.255, .02, .02)] }), MAT.shell), 'torso');
-  put('waist', mesh(loft({ rings: [R(-.1, .095, .08), R(0, .085, .075), R(.1, .1, .08)] }), MAT.rubber), 'torso');
-  put('hips', mesh(loft({ rings: [R(-.11, .03, .05), R(-.08, .1, .085, 0, 0, 2.6), R(.02, .13, .095, 0, 0, 2.8), R(.08, .1, .08), R(.09, .01, .01)] }), MAT.dark), 'torso');
   // collar seat: what shows down the neck of a shirt
   put('chest', mesh(loft({ rings: [R(.14, .1, .07), R(.2, .1, .068), R(.24, .062, .056), R(.27, .042, .042)], rows: 24 }), MAT.dark));
   // neck
-  put('neck', at(cyl(.036, .12, MAT.rubber), 0, .015, 0)); for (let i = 0; i < 4; i++) put('neck', at(mesh(new T.TorusGeometry(.038, .0055, 10, 40).rotateX(Math.PI / 2), MAT.dark), 0, -.02 + i * .021, 0));
+  put('neck', at(cyl(.036, .12, MAT.rubber), 0, .015, 0)); for (let i = 0; i < 4; i++) put('neck', at(mesh(new T.TorusGeometry(.038, .0055, 8, 28).rotateX(Math.PI / 2), MAT.dark), 0, -.02 + i * .021, 0));
   for (const k of [1, -1]) { const p = put('neck', at(cyl(.0065, .12, MAT.metal), .036 * k, .02, -.022)); p.rotation.z = -.12 * k; }
   // head: sculpted shell, black face plate, hinge discs
   put('head', mesh(loft({ rings: [R(-.012, .02, .03, 0, .01), R(-.002, .05, .062, 0, .012, 2.3), R(.05, .074, .088, 0, .004, 2.5), R(.12, .083, .1, 0, -.004, 2.5), R(.18, .08, .098, 0, -.008, 2.4), R(.22, .056, .072, 0, -.01, 2.2), R(.236, .004, .004, 0, -.01)], rows: 60 }), MAT.head));
@@ -119,7 +141,7 @@ const bare = { legs: [], arms: [], torso: [] };
   for (const k of [1, -1]) { put('head', at(cyl(.03, .014, MAT.dark, 'x'), .084 * k, .1, -.012)); put('head', at(cyl(.02, .02, MAT.metal, 'x'), .085 * k, .1, -.012)); put('head', at(cyl(.011, .023, MAT.dark, 'x'), .085 * k, .1, -.012)); }
   // limbs
   for (const [s, k] of [['L', 1], ['R', -1]]) {
-    put('ua' + s, mesh(new T.SphereGeometry(.026, 32, 20), MAT.dark), 'arms');
+    put('ua' + s, mesh(new T.SphereGeometry(.026, 24, 16), MAT.dark), 'arms');
     put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.245, .04), R(-.2, .034), R(-.14, .023), R(-.04, .022), R(-.02, .012)] }), MAT.limb), 'arms');
     put('fa' + s, cyl(.043, .062, MAT.dark, 'x'), 'arms'); put('fa' + s, cyl(.03, .072, MAT.metal, 'x'), 'arms'); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'), 'arms');
     put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.limb), 'arms');
@@ -129,17 +151,21 @@ const bare = { legs: [], arms: [], torso: [] };
     const h = B['ha' + s]; h.fingers = [];
     h.add(mesh(loft({ rings: [R(-.092, .02, .008, 0, 0, 3), R(-.086, .039, .015, 0, 0, 3.4), R(-.04, .038, .018, 0, 0, 3.2), R(-.005, .027, .019, 0, 0, 2.6), R(.004, .012, .01)], rows: 24, seg: 36 }), MAT.dark));
     h.add(at(box(.058, .056, .008, .003, MAT.shell), 0, -.05, -.017));
-    const finger = (x, y, z, len, r, rz, ry) => { let p = new T.Group(); p.position.set(x, y, z); p.rotation.set(0, ry, rz); h.add(p); const j = []; for (let i = 0; i < 3; i++) { const l = len * [.44, .31, .25][i], g = new T.Group(); if (i) g.position.y = -len * [.44, .31][i - 1]; p.add(g); g.add(cyl(r * .8, r * 2.05, MAT.metal, 'x')); const c = mesh(new T.CapsuleGeometry(r * (1 - i * .07), l * .72, 6, 16), i === 2 ? MAT.rubber : MAT.dark, 0, -l * .54, 0); g.add(c); p = g; j.push(g); } h.fingers.push(j); };
+    const finger = (x, y, z, len, r, rz, ry) => { let p = new T.Group(); p.position.set(x, y, z); p.rotation.set(0, ry, rz); h.add(p); const j = []; for (let i = 0; i < 3; i++) { const l = len * [.44, .31, .25][i], g = new T.Bone(); g.i = list.push(g) - 1; g.name = 'fg' + g.i; if (i) g.position.y = -len * [.44, .31][i - 1]; p.add(g); g.add(cyl(r * .8, r * 2.05, MAT.metal, 'x')); const c = mesh(new T.CapsuleGeometry(r * (1 - i * .07), l * .72, 4, 12), i === 2 ? MAT.rubber : MAT.dark, 0, -l * .54, 0); g.add(c); p = g; j.push(g); } h.fingers.push(j); };
     [-.03, -.01, .01, .03].forEach((x, i) => finger(x, -.09, 0, [.072, .084, .08, .064][k > 0 ? 3 - i : i] , .0085, x * 1.6, 0));
     finger(.036 * k, -.035, .006, .066, .0095, .75 * k, .9 * k);
     // legs, seen under shorts
-    put('th' + s, mesh(new T.SphereGeometry(.07, 32, 24), MAT.dark), 'legs');
+    put('th' + s, mesh(new T.SphereGeometry(.07, 28, 20), MAT.dark), 'legs');
     put('th' + s, mesh(loft({ rings: [R(-.375, .035), R(-.36, .056, .06), R(-.2, .07, .076, 0, 0, 2.5), R(-.06, .074, .08, 0, 0, 2.5), R(-.03, .04)] }), MAT.limb), 'legs');
     put('sh' + s, cyl(.056, .084, MAT.dark, 'x'), 'legs'); put('sh' + s, cyl(.038, .096, MAT.metal, 'x'), 'legs'); put('sh' + s, cyl(.02, .101, MAT.dark, 'x'), 'legs');
     put('sh' + s, mesh(loft({ rings: [R(-.35, .02), R(-.345, .035, .036, 0, -.004), R(-.24, .044, .05, 0, -.008, 2.5), R(-.12, .053, .062, 0, -.008, 2.5), R(-.05, .048, .052, 0, 0, 2.5), R(-.04, .02)] }), MAT.limb), 'legs');
     put('sh' + s, at(cyl(.019, .12, MAT.metal), 0, -.37, 0), 'legs');
     for (const q of [1, -1]) put('sh' + s, at(cyl(.0075, .16, MAT.dark), .026 * q, -.33, -.03), 'legs');
   }
+  // fuse the lot, each part riding on its own joint
+  root.updateMatrixWorld(true); skel = new T.Skeleton(list); const parts = { base: [], legs: [], arms: [] }, kind = new Map(['legs', 'arms'].flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
+  root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
+  for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
 }
 
 /* ---------- the face: one sheet of paper, red gaffer tape ---------- */
@@ -234,8 +260,8 @@ const ITEMS = {
   extras: [
     { id: 'pods', name: 'Apple wired EarPods', bone: 'head', ear: true, make: pods },
     { id: 'cap', name: 'Cap, navy', head: true, bone: 'head', make: () => { const g = new T.Group(), m = cloth('#1d2740', { weave: 'twill', rep: [16, 10], bump: .6 }); g.add(mesh(loft({ rings: [R(.166, .093, .117, 0, -.003, 2.4), R(.19, .092, .115, 0, -.005, 2.3), R(.222, .083, .103, 0, -.01, 2.1), R(.25, .052, .064, 0, -.012), R(.262, .003, .003, 0, -.012)], rows: 40 }), m)); const s = new T.Shape(); s.absellipse(0, 0, .088, .092, 0, Math.PI); s.absellipse(0, -.004, .088, .03, Math.PI, 0, true); const b = new T.ExtrudeGeometry(s, { depth: .0035, bevelSize: .002, bevelThickness: .002, curveSegments: 40 }); b.rotateX(Math.PI / 2); const p = b.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - p.getX(i) ** 2 * 3.2 - Math.max(0, p.getZ(i)) * .16); b.computeVertexNormals(); const br = mesh(b, m, 0, .196, .1); br.castShadow = false; g.add(br); g.add(at(mesh(new T.SphereGeometry(.006, 16, 12), m), 0, .264, -.012)); return g; } },
-    { id: 'beanie', name: 'Beanie, rust', head: true, bone: 'head', make: () => mesh(loft({ rings: [R(.165, .096, .12, 0, -.002, 2.4), R(.17, .099, .123, 0, -.002, 2.4), R(.21, .097, .118, 0, -.006, 2.3), R(.214, .089, .11, 0, -.008, 2.1), R(.245, .078, .096, 0, -.014), R(.278, .05, .062, 0, -.02), R(.294, .004, .004, 0, -.022)], rows: 70, seg: 160, disp: rib(44, .0016) }), cloth('#8e3a24', { rep: [30, 14], bump: 1.4, sheen: .6 })) },
-    { id: 'chain', name: 'Chain, gold', bone: 'chest', make: () => { const g = new T.Group(), n = 104, geo = new T.TorusGeometry(.0056, .0017, 8, 16).scale(1.35, 1, 1); for (let i = 0; i < n; i++) g.add(mesh(geo, MAT.gold)); g.add(mesh(new T.CylinderGeometry(.0135, .0135, .003, 32).rotateX(Math.PI / 2), MAT.gold)); g.fit = () => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.082, .06, f), y = 1.488 - .16 * f ** 2.3; pts.push(V(x, y, skin(x, y, Math.cos(a) > -.15 ? 1 : -1) + (Math.cos(a) > -.15 ? .005 : -.005))); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true); g.children.forEach((l, i) => { if (i === n) { const p = c.getPointAt(0); l.position.set(p.x, p.y - .019, skin(0, p.y - .019 + CH.y, 1) + .006); return; } l.position.copy(c.getPointAt(i / n)); l.quaternion.setFromUnitVectors(V(1, 0, 0), c.getTangentAt(i / n)); l.rotateX(i % 2 ? 1.2 : -.35); }); }; return g; } },
+    { id: 'beanie', name: 'Beanie, rust', head: true, bone: 'head', make: () => mesh(loft({ rings: [R(.165, .096, .12, 0, -.002, 2.4), R(.17, .099, .123, 0, -.002, 2.4), R(.21, .097, .118, 0, -.006, 2.3), R(.214, .089, .11, 0, -.008, 2.1), R(.245, .078, .096, 0, -.014), R(.278, .05, .062, 0, -.02), R(.294, .004, .004, 0, -.022)], rows: 70, seg: 160, full: true, disp: rib(44, .0016) }), cloth('#8e3a24', { rep: [30, 14], bump: 1.4, sheen: .6 })) },
+    { id: 'chain', name: 'Chain, gold', bone: 'chest', make: () => { const g = new T.Group(), n = 104, geo = new T.TorusGeometry(.0056, .0017, 8, 16).scale(1.35, 1, 1); const links = new T.InstancedMesh(geo, MAT.gold, n), one = new T.Object3D(); links.castShadow = links.receiveShadow = true; links.frustumCulled = false; g.add(links, mesh(new T.CylinderGeometry(.0135, .0135, .003, 32).rotateX(Math.PI / 2), MAT.gold)); g.fit = () => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.082, .06, f), y = 1.488 - .16 * f ** 2.3; pts.push(V(x, y, skin(x, y, Math.cos(a) > -.15 ? 1 : -1) + (Math.cos(a) > -.15 ? .005 : -.005))); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true); const p = c.getPointAt(0); g.children[1].position.set(p.x, p.y - .019, skin(0, p.y - .019 + CH.y, 1) + .006); for (let i = 0; i < n; i++) { one.position.copy(c.getPointAt(i / n)); one.quaternion.setFromUnitVectors(V(1, 0, 0), c.getTangentAt(i / n)); one.rotateX(i % 2 ? 1.2 : -.35); one.updateMatrix(); links.setMatrixAt(i, one.matrix); } links.instanceMatrix.needsUpdate = true; links.boundingBox = null; }; return g; } },
     { id: 'bag', name: 'Crossbody, black', bone: 'chest', make: () => { const g = new T.Group(), m = cloth('#141517', { weave: 'twill', rep: [10, 10], rough: .7 }), st = mesh(new T.BufferGeometry(), m), b = box(.17, .115, .05, .012, m); g.add(st, b); for (const [w, y] of [[.13, .028], [.1, -.012]]) { const z = box(w, .0035, .004, .001, MAT.metal); z.position.set(0, y, .026); b.add(z); } g.fit = () => { const pts = [], N = 15; for (const d of [1, -1]) for (let i = 0; i <= N; i++) { const t = d > 0 ? i / N : 1 - i / N, x = mix(.098, -.165, t), y = mix(1.468, 1.03, t ** .92); if (d < 0 && (i === 0 || i === N)) continue; pts.push(V(x, y, t === 0 ? -.004 : t === 1 ? .01 : skin(x, y, d) + d * .004)); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true), P = [], I = [], M = 140; for (let i = 0; i <= M; i++) { const p = c.getPointAt(i / M % 1), t = c.getTangentAt(i / M % 1), o = V(p.x * .5, 0, p.z).normalize(), side = t.clone().cross(o).normalize().multiplyScalar(.014); P.push(...p.clone().add(side).toArray(), ...p.clone().sub(side).toArray()); if (i < M) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(P.map((_, i) => 0).slice(0, P.length / 3 * 2), 2)); q.setIndex(I); q.computeVertexNormals(); st.geometry = q; const y = 1.13, x = -.085; b.position.set(x, y - CH.y, skin(x, y, 1) + .03); b.rotation.set(0, -.2, .95); }; return g; } },
     { id: 'shades', name: 'Shades, over the paper', bone: 'head', make: () => { const g = new T.Group(); for (const k of [1, -1]) { const l = box(.058, .034, .007, .003, MAT.gloss); l.position.set(.034 * k, .118, .121); l.rotation.y = .2 * k; g.add(l); const a = box(.005, .009, .12, .001, MAT.dark); a.position.set(.09 * k, .124, .05); g.add(a); const h = box(.034, .009, .006, .001, MAT.dark); h.position.set(.076 * k, .124, .112); h.rotation.y = .42 * k; g.add(h); } g.add(at(box(.018, .006, .006, .001, MAT.dark), 0, .124, .125)); return g; } }
   ]
@@ -246,19 +272,19 @@ function skin(x, y, side) { // depth of the current top at a point, front or bac
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
 // clothes were draped with the arms a little out, so they bind to that pose
-const drapeSkel = new T.Skeleton(list, list.map(b => new T.Matrix4().fromArray(window.WEAR.pose[b.name])));
+const drapeSkel = new T.Skeleton(list, list.map((b, i) => window.WEAR.pose[b.name] ? new T.Matrix4().fromArray(window.WEAR.pose[b.name]) : skel.boneInverses[i]));
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
 // Clothes come in two cuts, see WEAR.fit: 'frame' hangs on my own thin frame, 'full' on a hidden mannequin.
 function build(cat, id, fit = window.WEAR.fit) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear && window.WEAR.cut(it.wear, fit), key = cat + id + (w ? fit : ''); if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); Rb.scene.add(o[0]); }
+  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; Rb.scene.add(o[0]); }
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
   if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(window.WEAR.cut(w), drape); }
+  if (cat === 'tops') { bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(window.WEAR.cut(w), drape); }
 }
 // Swap every top and pair of trousers to the other cut, once all of it has loaded.
 async function refit(fit) {
@@ -302,6 +328,6 @@ function pose(p, dt, rate = 9) {
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { after, root, B, ITEMS, worn, wear, refit, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { after, shell, fuse, still, root, B, ITEMS, worn, wear, refit, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }

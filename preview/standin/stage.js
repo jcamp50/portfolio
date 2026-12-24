@@ -48,7 +48,7 @@ void main() {`).replace('getShadowMask()', 'softFloor()'); };
   const blob = Rb.canvas(128, 128, g => { const q = g.createRadialGradient(64, 64, 4, 64, 64, 63); q.addColorStop(0, 'rgba(0,0,0,.62)'); q.addColorStop(.45, 'rgba(0,0,0,.34)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
   const ao = new T.Group(), up = new T.Vector3(); for (const f of ['ftL', 'ftR']) { const m = new T.Mesh(new T.PlaneGeometry(.23, .46).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: Rb.tex(blob), transparent: true, depthWrite: false })); m.position.y = .002; ao.add(m); m.foot = f; }
   Rb.after.push(() => { for (const m of ao.children) { const b = Rb.B[m.foot]; up.set(0, -.08, .06).applyMatrix4(b.matrixWorld); m.position.set(up.x, .002, up.z); const h = Math.max(0, up.y); m.material.opacity = Math.max(0, 1 - h * 5); m.scale.setScalar(1 + h * 2); const e = b.matrixWorld.elements; m.rotation.y = Math.atan2(e[8], e[10]); } });
-  scene.add(key, key.target, rim, floor, ao, Rb.root); Rb.scene = scene;
+  scene.add(key, key.target, rim, floor, ao, Rb.root, ...Rb.shell); Rb.scene = scene;
   const cam = new T.PerspectiveCamera(26, 1, .1, 30);
   return { r, scene, cam, key, rim, cA, cB, floor, ao };
 }

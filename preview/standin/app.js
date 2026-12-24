@@ -403,6 +403,8 @@ function step(t, dt) {
   S.cA.intensity = tone.cA; S.cB.intensity = tone.cB; S.key.intensity = tone.key; S.floor.material.opacity = night ? .5 : .3; r.toneMappingExposure += ((night ? .78 : mode === 'pitch' ? 1 : 1.12) - r.toneMappingExposure) * k;
 }
 function progress() { if (!Au.song || real()) return; const s = Au.secs(); $('bf').style.width = Math.min(100, s / long(cur) * 100) + '%'; $('b0').textContent = clock(Math.min(long(cur), s)); if (s > long(cur)) { Au.stop(); cur = null; songs(); } } setInterval(progress, 250);
+// furniture that never comes apart is drawn in one go
+Rb.still(bar, [plates]); Rb.still(bell); Rb.still(crossbar); Rb.still(hoop); Rb.still(office); Rb.still(stand); Rb.still(G.fit, hung.map(h => h[0])); Rb.still(G.sound, [stand, ...cones]); Rb.still(G.gym, [bar, bell, crossbar]); Rb.still(G.pitch, [ball]); Rb.still(G.court, [bb, hoop]); Rb.still(G.work, [office]);
 stow(); songs(); rack(); size(); enter('top'); document.fonts?.ready.then(() => rack()); requestAnimationFrame(frame);
 /* real songs: only when the server has them, otherwise the samples stay */
 function useSongs(l, a) { Au.stop(); ears.next = null; if (ears.t >= 0) earsOn(); cur = null; list = top5 = l; Au = a; say(a === Mv ? '' : NOTE); shut(); body.classList.toggle('real', real()); cover(); songs(); }
