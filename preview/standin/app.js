@@ -377,7 +377,7 @@ function step(t, dt) {
   if (gy.on && gy.act === 'bar') { const a = Rb.palm('L'), b = Rb.palm('R'); toSet(bar, V((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2 + .012)); } else bar.position.lerp(V(0, 1.36 + (gy.lift || 0), BZ), Math.min(1, dt * 18)); settle1(dt);
   for (const q of cones) q.scale.setScalar(1 + beat * .13); wiggle(dt, t); ring();
   const night = mode === 'sound', m = Au.on ? 1 : .35, L = (o, n, v) => o[n] += (v - o[n]) * (1 - Math.exp(-(night ? 14 : 5) * dt)); L(tone, 'cA', night ? (16 + beat * 42) * m : 0); L(tone, 'cB', night ? (34 + (1 - beat) * 26) * m : 0); L(tone, 'key', night ? 1.15 : mode === 'pitch' ? 1.9 : 2.1);
-  S.cA.intensity = tone.cA; S.cB.intensity = tone.cB; S.key.intensity = tone.key; S.floor.material.opacity = night ? .5 : .3; r.toneMappingExposure += ((night ? .78 : mode === 'pitch' ? .9 : 1.02) - r.toneMappingExposure) * k;
+  S.cA.intensity = tone.cA; S.cB.intensity = tone.cB; S.key.intensity = tone.key; S.floor.material.opacity = night ? .5 : .3; r.toneMappingExposure += ((night ? .78 : mode === 'pitch' ? 1 : 1.12) - r.toneMappingExposure) * k;
 }
 function progress() { if (!Au.song || real()) return; const s = Au.secs(); $('bf').style.width = Math.min(100, s / long(cur) * 100) + '%'; $('b0').textContent = clock(Math.min(long(cur), s)); if (s > long(cur)) { Au.stop(); cur = null; songs(); } } setInterval(progress, 250);
 stow(); songs(); rack(); size(); enter('top'); document.fonts?.ready.then(() => rack()); requestAnimationFrame(frame);

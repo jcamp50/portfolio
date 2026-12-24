@@ -59,6 +59,7 @@ const WEAVE = {
 };
 const cloth = (color, { map, weave = 'knit', rep = [26, 26], rough = .92, sheen = .35, bump = 1.2 } = {}) => new T.MeshPhysicalMaterial({
   color: map ? '#fff' : color, map: map || null, roughness: rough, metalness: 0, sheen, sheenRoughness: .6, sheenColor: new T.Color('#ffffff'), side: T.DoubleSide, bumpMap: tex(WEAVE[weave], false, rep), bumpScale: bump });
+const after = []; // run at the end of every pose
 const MAT = {
   shell: new T.MeshPhysicalMaterial({ color: '#d5d4cf', roughness: .42, clearcoat: .35, clearcoatRoughness: .35 }),
   dark: new T.MeshStandardMaterial({ color: '#17181a', roughness: .55, metalness: .35 }),
@@ -87,6 +88,19 @@ const skel = new T.Skeleton(list);
 const skinned = (g, m) => { const s = new T.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(skel, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; };
 
 /* ---------- the machine itself ---------- */
+// The shell is moulded in halves: panel gaps, countersunk screws, handling marks. u is .5 at the front, 0 and 1 at the back.
+function moulded(lines, screws, squash) {
+  const W = 1024, sheet = (bg, draw) => canvas(W, W, g => { g.fillStyle = bg; g.fillRect(0, 0, W, W); draw(g); }), path = (g, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = 'round'; for (const l of lines) { g.beginPath(); l.forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](u * W, (1 - v) * W)); g.stroke(); } };
+  const spot = (g, f) => { for (const [u, v] of screws) { g.save(); g.translate(u * W, (1 - v) * W); g.scale(squash, 1); f(g); g.restore(); } }, disc = (g, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }, rnd = Math.random;
+  const col = sheet('#fff', g => { path(g, 'rgba(90,86,78,.16)', 13); path(g, 'rgba(38,36,33,.85)', 4); spot(g, g => { disc(g, 12, 'rgba(60,57,52,.35)'); disc(g, 9, '#4b4a48'); g.fillStyle = '#161616'; g.fillRect(-6, -1.5, 12, 3); g.fillRect(-1.5, -6, 3, 12); }); for (let i = 0; i < 46; i++) { const x = rnd() * W, y = rnd() * W; g.strokeStyle = `rgba(80,76,70,${.05 + rnd() * .12})`; g.lineWidth = .6 + rnd(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 46, y + (rnd() - .5) * 46); g.stroke(); } });
+  const hgt = sheet('#aaa', g => { path(g, '#777', 9); path(g, '#111', 4); spot(g, g => { disc(g, 12, '#666'); disc(g, 9, '#8c8c8c'); }); });
+  const rgh = sheet('#8a8a8a', g => { for (let i = 0; i < 170; i++) { const x = rnd() * W, y = rnd() * W, r = 24 + rnd() * 80, c = rnd() > .5 ? 235 : 60, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${c},${c},${c},.16)`); q.addColorStop(1, `rgba(${c},${c},${c},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); } for (let i = 0; i < 260; i++) { const x = rnd() * W, y = rnd() * W; g.strokeStyle = `rgba(255,255,255,${rnd() * .3})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 60, y + (rnd() - .5) * 60); g.stroke(); } });
+  return new T.MeshPhysicalMaterial({ color: '#d9d8d3', map: tex(col), bumpMap: tex(hgt, false), bumpScale: 2.2, roughnessMap: tex(rgh, false), roughness: .74, clearcoat: .3, clearcoatRoughness: .3 });
+}
+const side = (u, v) => [[u, v], [1 - u, v]].map(([a, b]) => [a, b]);
+MAT.head = moulded([[[.19, 0], [.19, .3], [.165, .36], [.165, .62], [.19, .68], [.19, .84], [0, .84]], [[.81, 0], [.81, .3], [.835, .36], [.835, .62], [.81, .68], [.81, .84], [1, .84]], [[.19, .84], [.3, .93], [.5, .955], [.7, .93], [.81, .84]]], [...side(.215, .2), ...side(.215, .74), ...side(.12, .74), ...side(.12, .14)], .46);
+MAT.limb = moulded([[[.24, 0], [.24, 1]], [[.76, 0], [.76, 1]], [[0, .84], [.24, .84]], [[.76, .84], [1, .84]], [[0, .16], [1, .16]]], [...side(.28, .3), ...side(.28, .74), ...side(.16, .3), ...side(.16, .74)], .7);
+
 const bare = { legs: [], arms: [], torso: [] };
 {
   const put = (b, o, set) => { B[b].add(o); set && bare[set].push(o); return o; };
@@ -100,15 +114,15 @@ const bare = { legs: [], arms: [], torso: [] };
   put('neck', at(cyl(.036, .12, MAT.rubber), 0, .015, 0)); for (let i = 0; i < 4; i++) put('neck', at(mesh(new T.TorusGeometry(.038, .0055, 10, 40).rotateX(Math.PI / 2), MAT.dark), 0, -.02 + i * .021, 0));
   for (const k of [1, -1]) { const p = put('neck', at(cyl(.0065, .12, MAT.metal), .036 * k, .02, -.022)); p.rotation.z = -.12 * k; }
   // head: sculpted shell, black face plate, hinge discs
-  put('head', mesh(loft({ rings: [R(-.012, .02, .03, 0, .01), R(-.002, .05, .062, 0, .012, 2.3), R(.05, .074, .088, 0, .004, 2.5), R(.12, .083, .1, 0, -.004, 2.5), R(.18, .08, .098, 0, -.008, 2.4), R(.22, .056, .072, 0, -.01, 2.2), R(.236, .004, .004, 0, -.01)], rows: 60 }), MAT.shell));
+  put('head', mesh(loft({ rings: [R(-.012, .02, .03, 0, .01), R(-.002, .05, .062, 0, .012, 2.3), R(.05, .074, .088, 0, .004, 2.5), R(.12, .083, .1, 0, -.004, 2.5), R(.18, .08, .098, 0, -.008, 2.4), R(.22, .056, .072, 0, -.01, 2.2), R(.236, .004, .004, 0, -.01)], rows: 60 }), MAT.head));
   put('head', mesh(loft({ rings: [R(.012, .03, .04, 0, .05), R(.03, .058, .05, 0, .046, 2.6), R(.11, .071, .055, 0, .046, 2.8), R(.175, .066, .052, 0, .042, 2.6), R(.2, .03, .04, 0, .04)], rows: 40 }), MAT.gloss));
   for (const k of [1, -1]) { put('head', at(cyl(.03, .014, MAT.dark, 'x'), .084 * k, .1, -.012)); put('head', at(cyl(.02, .02, MAT.metal, 'x'), .085 * k, .1, -.012)); put('head', at(cyl(.011, .023, MAT.dark, 'x'), .085 * k, .1, -.012)); }
   // limbs
   for (const [s, k] of [['L', 1], ['R', -1]]) {
-    put('ua' + s, mesh(new T.SphereGeometry(.036, 32, 20), MAT.dark), 'arms');
-    put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.24, .042), R(-.17, .043, .044, 0, 0, 2.4), R(-.04, .034, .034, 0, 0, 2.4), R(-.02, .02)] }), MAT.shell), 'arms');
+    put('ua' + s, mesh(new T.SphereGeometry(.026, 32, 20), MAT.dark), 'arms');
+    put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.245, .04), R(-.2, .034), R(-.14, .023), R(-.04, .022), R(-.02, .012)] }), MAT.limb), 'arms');
     put('fa' + s, cyl(.043, .062, MAT.dark, 'x'), 'arms'); put('fa' + s, cyl(.03, .072, MAT.metal, 'x'), 'arms'); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'), 'arms');
-    put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.shell), 'arms');
+    put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.limb), 'arms');
     put('fa' + s, at(box(.05, .1, .006, .002, MAT.dark), 0, -.12, .044), 'arms').rotation.x = -.09;
     put('fa' + s, at(cyl(.0245, .05, MAT.rubber), 0, -.232, 0)); put('fa' + s, at(cyl(.03, .012, MAT.metal), 0, -.218, 0));
     // hand: palm plus five jointed fingers
@@ -120,9 +134,9 @@ const bare = { legs: [], arms: [], torso: [] };
     finger(.036 * k, -.035, .006, .066, .0095, .75 * k, .9 * k);
     // legs, seen under shorts
     put('th' + s, mesh(new T.SphereGeometry(.07, 32, 24), MAT.dark), 'legs');
-    put('th' + s, mesh(loft({ rings: [R(-.375, .035), R(-.36, .056, .06), R(-.2, .07, .076, 0, 0, 2.5), R(-.06, .074, .08, 0, 0, 2.5), R(-.03, .04)] }), MAT.shell), 'legs');
+    put('th' + s, mesh(loft({ rings: [R(-.375, .035), R(-.36, .056, .06), R(-.2, .07, .076, 0, 0, 2.5), R(-.06, .074, .08, 0, 0, 2.5), R(-.03, .04)] }), MAT.limb), 'legs');
     put('sh' + s, cyl(.056, .084, MAT.dark, 'x'), 'legs'); put('sh' + s, cyl(.038, .096, MAT.metal, 'x'), 'legs'); put('sh' + s, cyl(.02, .101, MAT.dark, 'x'), 'legs');
-    put('sh' + s, mesh(loft({ rings: [R(-.35, .02), R(-.345, .035, .036, 0, -.004), R(-.24, .044, .05, 0, -.008, 2.5), R(-.12, .053, .062, 0, -.008, 2.5), R(-.05, .048, .052, 0, 0, 2.5), R(-.04, .02)] }), MAT.shell), 'legs');
+    put('sh' + s, mesh(loft({ rings: [R(-.35, .02), R(-.345, .035, .036, 0, -.004), R(-.24, .044, .05, 0, -.008, 2.5), R(-.12, .053, .062, 0, -.008, 2.5), R(-.05, .048, .052, 0, 0, 2.5), R(-.04, .02)] }), MAT.limb), 'legs');
     put('sh' + s, at(cyl(.019, .12, MAT.metal), 0, -.37, 0), 'legs');
     for (const q of [1, -1]) put('sh' + s, at(cyl(.0075, .16, MAT.dark), .026 * q, -.33, -.03), 'legs');
   }
@@ -153,7 +167,6 @@ const foam = c => new T.MeshStandardMaterial({ color: c, roughness: .8 });
 const { garment, fabric } = window.WEAR;
 /* ---------- wired earphones: two buds on the head and a cable that follows the body ---------- */
 const white = new T.MeshPhysicalMaterial({ color: '#f4f4f2', roughness: .32, clearcoat: .5, clearcoatRoughness: .2 });
-const cords = [];
 function cord(n = 40, r = .0019, k = 6) { // a thin tube whose points can be moved every frame
   const g = new T.BufferGeometry(), P = new Float32Array(n * k * 3), N = new Float32Array(n * k * 3), I = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; I.push(a, b, a + k, b, b + k, a + k); }
@@ -197,7 +210,7 @@ function pods() {
     [l, r, d].forEach((p, i) => lines[i].run(p)); split.position.copy(d[0]); split.quaternion.setFromUnitVectors(V(0, 1, 0), d[0].clone().sub(d[1]).normalize());
     const c = new T.CatmullRomCurve3(r, false, 'centripetal'); remote.position.copy(c.getPoint(.36)); remote.quaternion.setFromUnitVectors(V(0, 1, 0), c.getTangent(.36).negate());
   };
-  cords.push(update);
+  after.push(update);
   // for the product shot: the buds with the cable looped under them
   g.card = () => { const c = new T.Group(), m = cord(80), n = cord(80), q = (k, a) => a.map(([x, y, z]) => V(x * k, y, z)); const side = k => [V(.1013 * k, .056, .0), ...q(k, [[.1, .0, .004], [.07, -.06, .008], [.02, -.1, .004], [-.05, -.075, 0], [-.045, -.02, 0], [.02, -.01, .003], [.045, -.06, .006], [0, -.13, 0], [0, -.17, 0]])]; m.run(side(1)); n.run(side(-1)); c.add(m, n); return c; };
   return g;
@@ -219,12 +232,12 @@ const ITEMS = {
     { id: 'gat', name: 'German army trainers, white', make: () => window.WEAR.shoe('gat', { depth: .08, hold: '#e6e4df' }) }
   ],
   extras: [
+    { id: 'pods', name: 'Apple wired EarPods', bone: 'head', ear: true, make: pods },
     { id: 'cap', name: 'Cap, navy', head: true, bone: 'head', make: () => { const g = new T.Group(), m = cloth('#1d2740', { weave: 'twill', rep: [16, 10], bump: .6 }); g.add(mesh(loft({ rings: [R(.166, .093, .117, 0, -.003, 2.4), R(.19, .092, .115, 0, -.005, 2.3), R(.222, .083, .103, 0, -.01, 2.1), R(.25, .052, .064, 0, -.012), R(.262, .003, .003, 0, -.012)], rows: 40 }), m)); const s = new T.Shape(); s.absellipse(0, 0, .088, .092, 0, Math.PI); s.absellipse(0, -.004, .088, .03, Math.PI, 0, true); const b = new T.ExtrudeGeometry(s, { depth: .0035, bevelSize: .002, bevelThickness: .002, curveSegments: 40 }); b.rotateX(Math.PI / 2); const p = b.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - p.getX(i) ** 2 * 3.2 - Math.max(0, p.getZ(i)) * .16); b.computeVertexNormals(); const br = mesh(b, m, 0, .196, .1); br.castShadow = false; g.add(br); g.add(at(mesh(new T.SphereGeometry(.006, 16, 12), m), 0, .264, -.012)); return g; } },
     { id: 'beanie', name: 'Beanie, rust', head: true, bone: 'head', make: () => mesh(loft({ rings: [R(.165, .096, .12, 0, -.002, 2.4), R(.17, .099, .123, 0, -.002, 2.4), R(.21, .097, .118, 0, -.006, 2.3), R(.214, .089, .11, 0, -.008, 2.1), R(.245, .078, .096, 0, -.014), R(.278, .05, .062, 0, -.02), R(.294, .004, .004, 0, -.022)], rows: 70, seg: 160, disp: rib(44, .0016) }), cloth('#8e3a24', { rep: [30, 14], bump: 1.4, sheen: .6 })) },
     { id: 'chain', name: 'Chain, gold', bone: 'chest', make: () => { const g = new T.Group(), n = 104, geo = new T.TorusGeometry(.0056, .0017, 8, 16).scale(1.35, 1, 1); for (let i = 0; i < n; i++) g.add(mesh(geo, MAT.gold)); g.add(mesh(new T.CylinderGeometry(.0135, .0135, .003, 32).rotateX(Math.PI / 2), MAT.gold)); g.fit = () => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.082, .06, f), y = 1.488 - .16 * f ** 2.3; pts.push(V(x, y, skin(x, y, Math.cos(a) > -.15 ? 1 : -1) + (Math.cos(a) > -.15 ? .005 : -.005))); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true); g.children.forEach((l, i) => { if (i === n) { const p = c.getPointAt(0); l.position.set(p.x, p.y - .019, skin(0, p.y - .019 + CH.y, 1) + .006); return; } l.position.copy(c.getPointAt(i / n)); l.quaternion.setFromUnitVectors(V(1, 0, 0), c.getTangentAt(i / n)); l.rotateX(i % 2 ? 1.2 : -.35); }); }; return g; } },
     { id: 'bag', name: 'Crossbody, black', bone: 'chest', make: () => { const g = new T.Group(), m = cloth('#141517', { weave: 'twill', rep: [10, 10], rough: .7 }), st = mesh(new T.BufferGeometry(), m), b = box(.17, .115, .05, .012, m); g.add(st, b); for (const [w, y] of [[.13, .028], [.1, -.012]]) { const z = box(w, .0035, .004, .001, MAT.metal); z.position.set(0, y, .026); b.add(z); } g.fit = () => { const pts = [], N = 15; for (const d of [1, -1]) for (let i = 0; i <= N; i++) { const t = d > 0 ? i / N : 1 - i / N, x = mix(.098, -.165, t), y = mix(1.468, 1.03, t ** .92); if (d < 0 && (i === 0 || i === N)) continue; pts.push(V(x, y, t === 0 ? -.004 : t === 1 ? .01 : skin(x, y, d) + d * .004)); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true), P = [], I = [], M = 140; for (let i = 0; i <= M; i++) { const p = c.getPointAt(i / M % 1), t = c.getTangentAt(i / M % 1), o = V(p.x * .5, 0, p.z).normalize(), side = t.clone().cross(o).normalize().multiplyScalar(.014); P.push(...p.clone().add(side).toArray(), ...p.clone().sub(side).toArray()); if (i < M) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(P.map((_, i) => 0).slice(0, P.length / 3 * 2), 2)); q.setIndex(I); q.computeVertexNormals(); st.geometry = q; const y = 1.13, x = -.085; b.position.set(x, y - CH.y, skin(x, y, 1) + .03); b.rotation.set(0, -.2, .95); }; return g; } },
-    { id: 'shades', name: 'Shades, over the paper', bone: 'head', make: () => { const g = new T.Group(); for (const k of [1, -1]) { const l = box(.058, .034, .007, .003, MAT.gloss); l.position.set(.034 * k, .118, .121); l.rotation.y = .2 * k; g.add(l); const a = box(.005, .009, .12, .001, MAT.dark); a.position.set(.09 * k, .124, .05); g.add(a); const h = box(.034, .009, .006, .001, MAT.dark); h.position.set(.076 * k, .124, .112); h.rotation.y = .42 * k; g.add(h); } g.add(at(box(.018, .006, .006, .001, MAT.dark), 0, .124, .125)); return g; } },
-    { id: 'pods', name: 'Apple wired EarPods', bone: 'head', ear: true, make: pods }
+    { id: 'shades', name: 'Shades, over the paper', bone: 'head', make: () => { const g = new T.Group(); for (const k of [1, -1]) { const l = box(.058, .034, .007, .003, MAT.gloss); l.position.set(.034 * k, .118, .121); l.rotation.y = .2 * k; g.add(l); const a = box(.005, .009, .12, .001, MAT.dark); a.position.set(.09 * k, .124, .05); g.add(a); const h = box(.034, .009, .006, .001, MAT.dark); h.position.set(.076 * k, .124, .112); h.rotation.y = .42 * k; g.add(h); } g.add(at(box(.018, .006, .006, .001, MAT.dark), 0, .124, .125)); return g; } }
   ]
 };
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
@@ -276,11 +289,11 @@ function pose(p, dt, rate = 9) {
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
   }
-  root.updateMatrixWorld(true); ['thL', 'thR'].forEach((b, k) => { window.WEAR.legs.on.value[k].copy(B[b].matrixWorld); window.WEAR.legs.off.value[k].copy(B[b].matrixWorld).invert(); }); for (const f of cords) f();
+  root.updateMatrixWorld(true); ['thL', 'thR'].forEach((b, k) => { window.WEAR.legs.on.value[k].copy(B[b].matrixWorld); window.WEAR.legs.off.value[k].copy(B[b].matrixWorld).invert(); }); for (const f of after) f();
   const hp = B.head.getWorldPosition(V()), v = hp.clone().sub(prevHead).divideScalar(Math.max(dt, .004)), acc = v.clone().sub(prevVel).divideScalar(Math.max(dt, .004)); prevHead = hp; prevVel = v; flutter(clamp(acc.length() * .1 + Math.abs(v.y) * .8, 0, 3), Math.min(dt, .03));
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { after, root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }
