@@ -142,7 +142,7 @@ function still(g, keep = []) {
   // limbs
   for (const [s, k] of [['L', 1], ['R', -1]]) {
     put('ua' + s, mesh(new T.SphereGeometry(.026, 24, 16), MAT.dark), 'arms');
-    put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.245, .04), R(-.2, .034), R(-.14, .023), R(-.04, .022), R(-.02, .012)] }), MAT.limb), 'arms');
+    put('ua' + s, mesh(loft({ rings: [R(-.262, .02, .02, 0, -.006), R(-.245, .027, .025, 0, -.008), R(-.2, .024, .021, 0, -.009), R(-.14, .019, .018, 0, -.006), R(-.04, .02), R(-.02, .012)] }), MAT.limb), 'arms');
     put('fa' + s, cyl(.043, .062, MAT.dark, 'x'), 'arms'); put('fa' + s, cyl(.03, .072, MAT.metal, 'x'), 'arms'); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'), 'arms');
     put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.limb), 'arms');
     put('fa' + s, at(box(.05, .1, .006, .002, MAT.dark), 0, -.12, .044), 'arms').rotation.x = -.09;
@@ -215,7 +215,7 @@ function pods() {
   g.hang = u => { hung = u; g.children.forEach((b, i) => { const k = i ? -1 : 1, w = g.worn[i]; b.position.lerpVectors(w.p, V(.03 * k, .06, .03), u); b.quaternion.slerpQuaternions(w.q, new T.Quaternion().setFromEuler(new T.Euler(.1, .5 * k, Math.PI * k)), u); }); };
   // Each point of the cable rides on the bit of cloth under it, so it moves with the folds.
   g.fit = () => {
-    spots = null; const top = cache['tops' + worn.tops + window.WEAR.fit]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
+    spots = null; const top = cache['tops' + worn.tops]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
     const hem = (x => { let y = 9; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && Math.abs(p.getX(i) - x) < .02) y = Math.min(y, p.getY(i)); return y; })(-.1);
     const lay = path => { const s = path.map(([x, y]) => { let i = 0, z = -9; for (let j = 0; j < p.count; j++) if (Math.abs(p.getX(j) - x) < .011 && Math.abs(p.getY(j) - y) < .011 && p.getZ(j) > z) { z = p.getZ(j); i = j; } return { i, z, up: 0 }; });
       const h = s.map(q => q.z); for (let n = 0; n < 6; n++) for (let j = 1; j < h.length - 1; j++) h[j] = Math.max(h[j], (h[j - 1] + h[j + 1]) / 2); s.forEach((q, j) => { q.up = h[j] - q.z + .0045; }); return s; };
@@ -268,14 +268,13 @@ const ITEMS = {
 };
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
 function skin(x, y, side) { // depth of the current top at a point, front or back
-  const it = cache['tops' + worn.tops + window.WEAR.fit]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
+  const it = cache['tops' + worn.tops]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
 // clothes were draped with the arms a little out, so they bind to that pose
 const drapeSkel = new T.Skeleton(list, list.map((b, i) => window.WEAR.pose[b.name] ? new T.Matrix4().fromArray(window.WEAR.pose[b.name]) : skel.boneInverses[i]));
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
-// Clothes come in two cuts, see WEAR.fit: 'frame' hangs on my own thin frame, 'full' on a hidden mannequin.
-function build(cat, id, fit = window.WEAR.fit) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear && window.WEAR.cut(it.wear, fit), key = cat + id + (w ? fit : ''); if (cache[key]) return cache[key]; const made = it.make(w); let o;
+function build(cat, id) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear, key = cat + id; if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
   else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; Rb.scene.add(o[0]); }
@@ -284,14 +283,7 @@ function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
   if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(window.WEAR.cut(w), drape); }
-}
-// Swap every top and pair of trousers to the other cut, once all of it has loaded.
-async function refit(fit) {
-  const all = ['tops', 'pants'].flatMap(c => ITEMS[c].flatMap(i => build(c, i.id, fit).map(o => { if (fit !== window.WEAR.fit) o.visible = false; return o; })));
-  while (!all.every(window.WEAR.settled)) await new Promise(f => setTimeout(f, 50));
-  for (const c of ['tops', 'pants']) build(c, worn[c]).forEach(o => o.visible = false);
-  window.WEAR.wearFit(fit); for (const c of ['tops', 'pants']) build(c, worn[c]).forEach(o => o.visible = true); drape();
+  if (cat === 'tops') { bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(w, drape); }
 }
 
 /* ---------- inverse kinematics ---------- */
@@ -328,6 +320,6 @@ function pose(p, dt, rate = 9) {
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { after, shell, fuse, still, root, B, ITEMS, worn, wear, refit, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { after, shell, fuse, still, root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }

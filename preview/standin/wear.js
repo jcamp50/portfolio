@@ -37,7 +37,7 @@ function pic(file, srgb, hold = '#8080ff', late) {
 }
 // Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
 const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
-const SHAPE = { frame: [.096, .135, .095, .082], full: [.115, .15, .115, .105] }, shape = { value: new T.Vector4() }; // outer and inner half width, front, back
+const shape = { value: new T.Vector4(.115, .15, .115, .105) }; // outer and inner half width, front, back
 const LEG = { x: .014, grow: .05, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 function lap(p, y) { // the same rule as LAP below, for one point on the front; y is its height on the pattern
   const low = step(1.16, 1, y);
@@ -113,6 +113,5 @@ function shoe(id, opts = {}) {
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
 // True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
 const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && o.material.userData.pics.every(t => t.userData.ready);
-const cut = (id, fit = WEAR.fit) => id + (fit === 'full' ? '_full' : ''), wearFit = f => { WEAR.fit = f; shape.value.set(...SHAPE[f]); }; wearFit('full');
-Object.assign(WEAR, { cut, wearFit, legs, lap, settled, garment, shoe, fabric, whenReady, weave });
+Object.assign(WEAR, { legs, lap, settled, garment, shoe, fabric, whenReady, weave });
 }
