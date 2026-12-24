@@ -1,0 +1,109 @@
+"""Jeans: four panels (front and back per leg), waist pinned to the hips, hems resting on the shoes."""
+import sys
+import numpy as np
+from cloth import *
+
+# rows: distance below the waist, outer edge, inner edge (0 = centre seam), all for the wearer's left leg
+STYLES = {
+    'fairfax': dict(rise=.30, outer=[(0, .198), (.04, .203), (.12, .226), (.2, .244), (.3, .258), (.45, .268), (.7, .278), (.95, .284), (1.03, .285)],
+                    inner=[(.30, 0), (.42, .01), (.62, .02), (.85, .03), (1.03, .036)], bend=5e-7, waist=1.04),
+    'graph': dict(rise=.285, outer=[(0, .198), (.04, .203), (.12, .226), (.2, .242), (.3, .25), (.45, .252), (.62, .25), (.8, .247), (.965, .245)],
+                  inner=[(.285, 0), (.4, .01), (.6, .018), (.8, .026), (.965, .03)], bend=3e-7, waist=1.04)}
+
+
+def jeans(h, st):
+    G = Garment(h)
+    s = STYLES[st]
+    out = curve(*[(x, -y) for y, x in s['outer']])
+    inn = curve(*[(x, -y) for y, x in s['inner']])
+    H, rise = s['outer'][-1][0], s['rise']
+    wx = s['outer'][0][1]
+    n = lambda l: max(2, round(length(l) / h))
+    no, ni, nr, nw, nh = n(out), n(inn), round(rise / h), round(wx / h), round((s['outer'][-1][1] - s['inner'][-1][1]) / h)
+    ext = {1: .018, -1: .04}  # crotch curve, deeper at the back
+    _, fr = poses()
+    leg = {k: (fr[-1]['th' + b][:3, 3], fr[-1]['sh' + b][:3, 3], fr[-1]['ft' + b][:3, 3]) for b, k in (('L', 1), ('R', -1))}
+    fo = lambda y: np.interp(-y, out[:, 1][::1] * -1, out[:, 0])
+    fi = lambda y: 0. if -y < rise else np.interp(-y, -inn[:, 1], inn[:, 0])
+    for z, side in ((1, 'front'), (-1, 'back')):
+        up = .022 if z < 0 else 0.  # the back is cut higher
+        e = ext[z]
+        rl = curve((0, up), (.0, -rise * .55), (-e * .25, -rise * .8), (-e, -rise))
+        il = np.vstack([[(-e, -rise)], curve((-e * .35, -rise - .06), *[(x, -y) for y, x in s['inner'][1:]])])
+        top = np.array([(0, up), (wx, 0)])
+        for sd, k in (('L', 1), ('R', -1)):
+            hip, knee, ank = leg[k]
+
+            def place(q, k=k, z=z):
+                x, y = q
+                low = s['waist'] - rise  # legs start bunched up above the shoes, then drop
+                Y = s['waist'] + y * (1 if y < 0 else .6) if -y < rise else low - (-y - rise) / (H - rise) * (low - .15)
+                o, i = fo(y), fi(y)
+                u = np.clip((x - i) / (o - i), 0, 1)  # 0 centre or inseam, 1 outseam
+                a = (1 - u) * np.pi / 2
+                tp = np.array([k * np.cos(a) * .158, 0, z * np.sin(a) * .125])
+                a = (1 - u) * np.pi
+                c = np.interp(Y, [ank[1], knee[1], hip[1]], [0, 1, 2])
+                C = ank + (knee - ank) * c if c < 1 else knee + (hip - knee) * (c - 1)
+                r = (o - i) / np.pi
+                lp = np.array([C[0] + k * np.cos(a) * r, 0, C[2] + z * np.sin(a) * r])
+                m = np.clip((-y - rise + .1) / .14, 0, 1)
+                p = tp * (1 - m) + lp * m
+                p[1] = Y
+                if u == 0 and -y <= rise:
+                    p[0] = 0
+                return p
+            side_ = {'out': (out, no), 'hem': (np.array([out[-1], inn[-1]]), nh), 'in': (il[::-1], ni), 'rise': (rl[::-1], nr), 'top': (top, nw)}
+            flip = (z > 0) == (k < 0)
+            G.piece_(side + sd, side_, place, flip=flip)
+        G.sew((side + 'L', 'rise'), (side + 'R', 'rise'))
+    for sd in 'LR':
+        G.sew(('front' + sd, 'out'), ('back' + sd, 'out'))
+        G.sew(('front' + sd, 'in'), ('back' + sd, 'in'))
+    return G.build()
+
+
+def run(st, h1=.017, h2=.0085):
+    s = STYLES[st]
+    _, fr = poses()
+    b = body(fr[-1], legs=-.022, torso=-.012, hip=-.016)
+    bodyof = lambda t: b
+    out = []
+
+    def pins(G):
+        # belt line: an ellipse as long as the waistband
+        P = 4 * s['outer'][0][1] * .995
+        rx, rz = .15, .104
+        for _ in range(20):
+            q = np.pi * (3 * (rx + rz) - np.sqrt((3 * rx + rz) * (rx + 3 * rz)))
+            rx, rz = rx * P / q, rz * P / q
+        t = np.linspace(0, np.pi / 2, 400)
+        L = np.r_[0, np.cumsum(np.hypot(np.diff(rx * np.sin(t)), np.diff(rz * np.cos(t))))]
+        R = []
+        for z, side in ((1, 'front'), (-1, 'back')):
+            for sd, k in (('L', 1), ('R', -1)):
+                e = G.edges[side + sd, 'top']
+                u = G.uv[e][:, 0] / s['outer'][0][1]
+                a = np.interp(u * L[-1], L, t)
+                y = s['waist'] + (.018 * (1 - u) if z < 0 else -.004 * (1 - u))
+                X = np.c_[k * rx * np.sin(a), y, z * rz * np.cos(a)]
+                R.append((G.map[e], lambda _, X=X: X))
+        return R
+    G = jeans(h1, st)
+    X = simulate(G, [1] * 190, bodyof, bend=s['bend'] * .5, stretch=5e-9, log=True, gap=.004, pins=pins(G), floor=.012, mu=.5, relax=20)
+    F = jeans(h2, st)
+    F.X = refine(G, F, X)
+    F.X = simulate(F, [1] * 80, bodyof, bend=s['bend'] * .5, stretch=5e-9, log=True, gap=.004, pins=pins(F), floor=.012, mu=.5, relax=3, subs=30, damp=2.5)
+    return F
+
+
+if __name__ == '__main__':
+    st = sys.argv[1]
+    F = run(st)
+    hems = [[('front' + s, 'hem', False), ('back' + s, 'hem', True)] for s in 'LR']
+    if st == 'graph':  # turned-up cuffs showing the grey side of the denim
+        strip(F, 'turnup', hems, [(0, 0), (-.0035, .002), (-.002, .006), (.006, .0075)] + [(d, .0075) for d in np.linspace(.013, .05, 6)] + [(.0535, .006), (.054, .002)])
+    else:
+        strip(F, 'fold', hems, [(0, 0), (-.0015, -.001), (0, -.003), (.015, -.0035), (.028, -.0035)])
+    save(f'/tmp/g/{st}.npz', F)
+    print(len(F.X), len(F.T))

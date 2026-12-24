@@ -94,6 +94,8 @@ const bare = { legs: [], arms: [], torso: [] };
   put('chest', mesh(loft({ rings: [R(-.17, .1, .085, 0, 0, 2.6), R(-.1, .135, .1, 0, 0, 2.8), R(.06, .165, .112, 0, 0, 3), R(.18, .165, .1, 0, 0, 3), R(.235, .12, .08, 0, 0, 2.6), R(.255, .02, .02)] }), MAT.shell), 'torso');
   put('waist', mesh(loft({ rings: [R(-.1, .095, .08), R(0, .085, .075), R(.1, .1, .08)] }), MAT.rubber), 'torso');
   put('hips', mesh(loft({ rings: [R(-.11, .03, .05), R(-.08, .1, .085, 0, 0, 2.6), R(.02, .13, .095, 0, 0, 2.8), R(.08, .1, .08), R(.09, .01, .01)] }), MAT.dark), 'torso');
+  // collar seat: what shows down the neck of a shirt
+  put('chest', mesh(loft({ rings: [R(.14, .1, .07), R(.2, .1, .068), R(.24, .062, .056), R(.27, .042, .042)], rows: 24 }), MAT.dark));
   // neck
   put('neck', at(cyl(.036, .12, MAT.rubber), 0, .015, 0)); for (let i = 0; i < 4; i++) put('neck', at(mesh(new T.TorusGeometry(.038, .0055, 10, 40).rotateX(Math.PI / 2), MAT.dark), 0, -.02 + i * .021, 0));
   for (const k of [1, -1]) { const p = put('neck', at(cyl(.0065, .12, MAT.metal), .036 * k, .02, -.022)); p.rotation.z = -.12 * k; }
@@ -103,8 +105,8 @@ const bare = { legs: [], arms: [], torso: [] };
   for (const k of [1, -1]) { put('head', at(cyl(.03, .014, MAT.dark, 'x'), .084 * k, .1, -.012)); put('head', at(cyl(.02, .02, MAT.metal, 'x'), .085 * k, .1, -.012)); put('head', at(cyl(.011, .023, MAT.dark, 'x'), .085 * k, .1, -.012)); }
   // limbs
   for (const [s, k] of [['L', 1], ['R', -1]]) {
-    put('ua' + s, mesh(new T.SphereGeometry(.047, 40, 28), MAT.dark), 'arms');
-    put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.24, .043), R(-.13, .052, .054, 0, 0, 2.4), R(-.04, .05, .052, 0, 0, 2.4), R(-.02, .03)] }), MAT.shell), 'arms');
+    put('ua' + s, mesh(new T.SphereGeometry(.036, 32, 20), MAT.dark), 'arms');
+    put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.24, .042), R(-.17, .043, .044, 0, 0, 2.4), R(-.04, .034, .034, 0, 0, 2.4), R(-.02, .02)] }), MAT.shell), 'arms');
     put('fa' + s, cyl(.043, .062, MAT.dark, 'x')); put('fa' + s, cyl(.03, .072, MAT.metal, 'x')); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'));
     put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.shell));
     put('fa' + s, at(box(.05, .1, .006, .002, MAT.dark), 0, -.12, .044)).rotation.x = -.09;
@@ -191,18 +193,15 @@ const foam = c => new T.MeshStandardMaterial({ color: c, roughness: .8 });
 const print = (bg, draw) => tex(canvas(1024, 1024, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); draw && draw(g, w, h); speck(g, w, h, 9000, .035); }));
 const type = (g, s, x, y, px, c, w = 700) => { g.save(); g.fillStyle = c; g.textAlign = 'center'; g.font = `${w} ${px}px Geist, Helvetica, Arial, sans-serif`; g.translate(x, y); g.scale(.62, 1); g.fillText(s, 0, 0); g.restore(); };
 
+const { garment, fabric } = window.WEAR;
 const ITEMS = {
   tops: [
-    { id: 'tee', name: 'Boxy tee, washed black', make: () => { const b = cloth('#fff', { map: print('#26262a', (g) => { type(g, 'JORDAN-O1', 512, 420, 58, '#dcd9d0'); type(g, 'mostly me', 512, 462, 28, '#dcd9d0', 400); }) }), s = cloth('#26262a'); return [...top({ body: b, sleeveMap: s, len: .235, fit: 1.06, seed: 1, folds: .016 }), collar(cloth('#1f1f23'))]; } },
-    { id: 'hoodie', name: 'Heavy hoodie, bone', make: () => { const m = cloth('#d9d3c4', { sheen: .6, bump: 1.6, rep: [20, 20] }), hood = loft({ rings: [R(1.44, .1, .085, 0, -.01, 2.2), R(1.478, .118, .104, 0, -.02, 2.2), R(1.52, .112, .1, 0, -.034, 2.1), R(1.545, .09, .078, 0, -.034, 2), R(1.535, .074, .062, 0, -.02, 2), R(1.49, .062, .054, 0, -.006, 2)], rows: 40, seg: 64, disp: (a, y) => (ridge(Math.cos(a) * 2, y * 20, Math.sin(a) * 2) - .4) * .012 - smooth(.6, 1, Math.cos(a)) * .018 }); const cord = k => new T.TubeGeometry(new T.CatmullRomCurve3([V(.034 * k, 1.49, .076), V(.044 * k, 1.44, .13), V(.046 * k, 1.36, .156), V(.05 * k, 1.27, .163)]), 24, .0032, 8); const w = foam('#f3f0e8'), pocket = loft({ rings: [R(.945, .118, .03, 0, .112, 3.4), R(.955, .12, .034, 0, .113, 3.4), R(.99, .119, .036, 0, .113, 3.4), R(1.075, .08, .034, 0, .113, 3), R(1.085, .076, .026, 0, .112, 3)], rows: 24, seg: 48, weights: W.torso }); return [...top({ body: m, len: .53, fit: 1.05, ribbed: true, thick: .005, seed: 7, folds: .019, hem: .86 }), rigid(hood, B.chest.i, m), [pocket, m], rigid(cord(1), B.chest.i, w), rigid(cord(-1), B.chest.i, w)]; } },
-    { id: 'jersey', name: 'Match shirt, oxblood', make: () => { const pat = (g, w, h) => { for (let i = 0; i < 24; i++) { g.fillStyle = i % 2 ? '#641320' : '#741826'; g.fillRect(i * w / 24, 0, w / 24, h); } }; const b = cloth('#fff', { map: print('#6d1522', (g, w, h) => { pat(g, w, h); type(g, 'JORDAN-O1', 512, 470, 54, '#f0e3cf'); g.fillStyle = '#f0e3cf'; g.beginPath(); g.moveTo(578, 290); g.lineTo(610, 290); g.lineTo(610, 330); g.lineTo(594, 350); g.lineTo(578, 330); g.fill(); type(g, '27', 440, 338, 50, '#f0e3cf'); type(g, '27', 30, 560, 260, '#f0e3cf'); type(g, '27', 1010, 560, 260, '#f0e3cf'); }), weave: 'mesh', rep: [34, 34], rough: .62, sheen: .15, bump: .5 }), s = cloth('#fff', { map: print('#6d1522', (g, w, h) => { pat(g, w, h); g.fillStyle = '#f0e3cf'; g.fillRect(0, h - 90, w, 60); }), weave: 'mesh', rough: .62, sheen: .15, bump: .5 }); return [...top({ body: b, sleeveMap: s, len: .215, fit: 1, seed: 11, folds: .012 }), collar(cloth('#f0e3cf'), 1.49, .067, .0075)]; } },
-    { id: 'jacket', name: 'Work jacket, olive', make: () => { const m = cloth('#fff', { map: print('#4d5140', (g, w, h) => { g.strokeStyle = '#2f3327'; g.lineWidth = 4; g.strokeRect(506, 0, 12, h); for (let i = 0; i < 6; i++) { g.fillStyle = '#c9c6ba'; g.beginPath(); g.arc(512, 250 + i * 130, 7, 0, 7); g.fill(); } for (const x of [372, 572]) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, 300, 84, 120); g.strokeRect(x, 300, 84, 120); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(x, 300, 84, 26); } }), weave: 'twill', rep: [22, 22], sheen: .1, bump: .8 }), s = cloth('#4d5140', { weave: 'twill', sheen: .1, bump: .8 }), col = loft({ rings: [R(1.452, .108, .098, 0, .004, 2.2), R(1.462, .1, .092, 0, .002, 2.2), R(1.528, .072, .07, 0, -.006, 2), R(1.532, .068, .066, 0, -.006, 2), R(1.485, .064, .06, 0, -.002, 2)], rows: 30, seg: 64, disp: a => -smooth(.93, 1, Math.cos(a)) * .03 }); return [...top({ body: m, sleeveMap: s, len: .525, fit: 1.09, thick: .006, seed: 17, folds: .015, hem: .85 }), rigid(col, B.chest.i, s)]; } }
+    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: () => fabric({ color: '#f1f0ec', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .92, sheen: .25, wear: 'tee' }) },
+    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee' }) }
   ],
   pants: [
-    { id: 'wide', name: 'Wide trouser, charcoal', make: () => pants({ m: cloth('#3b3c40', { weave: 'twill', rep: [18, 40], sheen: .15, bump: .5 }), r: [.112, .108, .104, .103, .104], hem: .03, folds: .013, stack: 1.3 }) },
-    { id: 'denim', name: 'Straight denim, indigo', make: () => pants({ m: cloth('#fff', { map: print('#33435f', (g, w, h) => { const q = g.createRadialGradient(w / 2, h * .55, 20, w / 2, h * .55, 360); q.addColorStop(0, 'rgba(150,170,200,.55)'); q.addColorStop(1, 'rgba(150,170,200,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }), weave: 'twill', rep: [30, 50], sheen: .05, bump: .9 }), r: [.082, .08, .082, .09, .1], hem: .05, seed: 9, folds: .009 }) },
-    { id: 'cargo', name: 'Cargo, sand', make: () => { const m = cloth('#a99a7e', { weave: 'twill', rep: [20, 36], sheen: .12, bump: .7 }), P = pants({ m, r: [.074, .094, .1, .104, .105], hem: .06, seed: 13, folds: .015 }); for (const [s, k] of [['L', 1], ['R', -1]]) { const g = box(.03, .15, .12, .008, m).geometry.clone(); g.translate(.19 * k, .6, 0); P.push(rigid(g, B['th' + s].i, m)); const f = box(.034, .045, .126, .006, m).geometry.clone(); f.translate(.191 * k, .665, 0); P.push(rigid(f, B['th' + s].i, m)); } return P; } },
-    { id: 'shorts', name: 'Mesh shorts, black', short: true, make: () => pants({ m: cloth('#1c1d20', { weave: 'mesh', rep: [30, 26], rough: .7, sheen: .3, bump: .8 }), r: [.122, .117, .111, .106, .104], hem: .5, seed: 21, folds: .014, stack: 0 }) }
+    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: () => fabric({ map: 'fairfax.webp', seams: 'fairfax_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: 'fairfax' }) },
+    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: () => fabric({ map: 'graph.webp', seams: 'graph_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: 'graph' }) }
   ],
   shoes: [
     { id: 'low', name: 'Low top, white and gum', rig: 1, make: () => shoe({ upper: leather('#eceae4'), sole: foam('#a9743f'), lace: foam('#f6f5f0'), panel: leather('#dedbd2'), toe: leather('#e3e0d8') }) },
@@ -226,17 +225,19 @@ function skin(x, y, side) { // depth of the current top at a point, front or bac
   const it = cache['tops' + worn.tops]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
+// clothes were draped with the arms a little out, so they bind to that pose
+const drapeSkel = new T.Skeleton(list, list.map(b => new T.Matrix4().fromArray(window.WEAR.pose[b.name])));
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
 function build(cat, id) { const key = cat + id; if (cache[key]) return cache[key]; const it = ITEMS[cat].find(i => i.id === id), made = it.make(); let o;
   if (cat === 'shoes') { const a = made, b = made.clone(); for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { o = made.map(([g, m]) => skinned(g, m)); o.forEach(m => Rb.scene.add(m)); }
+  else { o = [skinned(garment(it.wear), made)]; o[0].bind(drapeSkel, new T.Matrix4()); Rb.scene.add(o[0]); }
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
   if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = id === 'tee' || id === 'jersey'); drape(); }
+  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); drape(); }
 }
 
 /* ---------- inverse kinematics ---------- */
