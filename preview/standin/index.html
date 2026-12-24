@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Stand-in</title>
-<meta name="claude:search" content="A product-style personal website for a life-size humanoid robot called Stand-in, with a photo taped over its face. Visitors dress it, take its picture, play songs it dances to, load its barbell, shove it while it juggles a ball, and teach it a move by dragging its hand. Interactive 3D prototype, website mockup.">
+<title>Jordan Campbell</title>
+<meta name="claude:search" content="Personal website of Jordan Campbell, a forward deployed engineer, starring Jordan-O1: a life-size 3D robot with a printed photo taped over its face. It sits at a desk typing into an AI chat, and visitors swipe through projects, papers and content, dress it, play songs it dances to, and have it lift, juggle a soccer ball and shoot basketballs. Interactive prototype with sample content.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light;--bg:#bfbeba;--ink:#141414;--dim:#141414c4;--line:#14141433;--red:#cf1d16;--btn:#141414;--btni:#fff}
@@ -16,7 +16,7 @@ button,input,textarea{font:inherit;color:inherit}button{border:0;background:none
 :focus-visible{outline:2px solid currentColor;outline-offset:3px}[hidden]{display:none!important}
 #c{position:fixed;inset:0;width:100%;height:100%;z-index:1;touch-action:pan-y;display:block}
 #c.hot{cursor:grab}#c.rec{touch-action:none;cursor:crosshair}
-#word{position:fixed;inset:0;z-index:0;display:flex;justify-content:center;align-items:flex-start;padding-top:11svh;font-weight:700;font-size:min(25vw,62svh);line-height:.8;letter-spacing:-.065em;color:#f4f3ef;white-space:nowrap;transition:opacity .4s;pointer-events:none}
+#word{position:fixed;inset:0;z-index:0;display:flex;justify-content:center;align-items:flex-start;padding-top:11svh;font-weight:700;font-size:min(21vw,62svh);line-height:.8;letter-spacing:-.065em;color:#f4f3ef;white-space:nowrap;transition:opacity .4s;pointer-events:none}
 header{position:fixed;inset:0 0 auto;z-index:6;display:flex;align-items:center;gap:26px;padding:10px max(20px,3.4vw)}
 header b{font-weight:600;letter-spacing:-.02em;margin-right:auto}header a{text-decoration:none;font-weight:500;font-size:15px;padding:10px 0}header a:hover,header a.on{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1.5px}
 section{position:relative;z-index:2;min-height:100svh;padding:88px max(20px,3.4vw) 44px;display:flex;pointer-events:none}
@@ -44,11 +44,22 @@ input,textarea{width:100%;font-size:16px;padding:10px 12px;border:1.5px solid va
 input[type=range]{appearance:none;-webkit-appearance:none;padding:0;border:0;background:none;height:44px;min-height:0}input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--ink)}input[type=range]::-moz-range-track{height:3px;background:var(--ink)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--red);margin-top:-11.5px}input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--red)}
 dl{margin:0}dl div{display:grid;grid-template-columns:minmax(110px,.5fr) 1fr;gap:16px;padding:12px 0;border-top:1.5px solid var(--line)}dt{font-weight:500}dd{margin:0;color:var(--dim)}
 .read dd{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
-/* the solid end of the page */
-.solid{background:#efeeea;color:#141414;--ink:#141414;--dim:#141414c4;--line:#14141433;pointer-events:auto;display:block;min-height:0;padding-block:clamp(60px,8vw,120px)}
-.in{max-width:1240px;margin:auto}.solid h2{font-size:clamp(36px,5vw,68px)}.spec{display:grid;grid-template-columns:.8fr 1.2fr;gap:clamp(24px,6vw,100px)}.spec dl{font-size:18px}
-.made{display:grid;grid-template-columns:1.35fr 1fr;gap:28px;margin-top:clamp(60px,8vw,110px);align-items:end}.made img{width:100%;aspect-ratio:5/3;object-fit:cover;object-position:top;border-radius:6px;display:block}.made h3{font-size:22px;margin:14px 0 4px}
-.end{background:var(--red);color:#fff;--ink:#fff;--btn:#fff;--btni:#141414;pointer-events:auto;min-height:62svh;align-items:flex-end;justify-content:space-between;gap:30px;flex-wrap:wrap}.end h2{font-size:clamp(44px,8vw,120px);max-width:9ch}.end .btn:hover{background:#141414}
+/* work */
+.w{width:min(660px,47vw);display:grid;gap:14px;align-content:center;grid-template-columns:minmax(0,1fr)}.wh{display:flex;align-items:end;justify-content:space-between}.w h2{font-size:clamp(34px,3.7vw,56px)}
+.arr{display:flex;gap:8px}.arr button{width:46px;border:1.5px solid var(--ink);border-radius:6px;display:grid;place-items:center}.arr button:hover:not(:disabled){background:var(--ink);color:var(--bg)}.arr button:disabled{opacity:.3;cursor:default}.w .ic{width:22px;height:22px}
+.deck{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:12px;overscroll-behavior-x:contain}.deck::-webkit-scrollbar{display:none}
+.card{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;height:min(60svh,540px);background:#fbfaf7;color:#141414;--ink:#141414;--dim:#141414c4;--line:#14141426;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card h3{font-size:30px}.card .tx{padding:22px 26px;display:grid;gap:8px;align-content:start}.card p{color:var(--dim)}.pic,.vid{flex:1;min-height:0;width:100%;display:block}.vid svg{width:100%;height:100%;display:block}.fine{font-size:13.5px}
+.read .tx{height:100%;grid-template-rows:auto 1fr auto}.read ul{list-style:none;margin:6px 0 0;padding:0;display:grid;align-content:space-evenly}.read li{border-top:1.5px solid var(--line);padding:13px 0}.read li a{font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.015em;text-decoration:none;display:block}.read li a:hover{text-decoration:underline;text-underline-offset:4px}.read li p{font-size:15px;margin-top:4px}
+.log{flex:1;min-height:0;overflow-y:auto;padding:22px 24px 6px;display:flex;flex-direction:column;gap:14px;scrollbar-width:none}.log>:first-child{margin-top:auto}.log h3{align-self:center;margin-bottom:auto;text-align:center;font-weight:500}
+.me{align-self:flex-end;background:#eceae4;border-radius:18px;padding:9px 16px;max-width:82%;overflow-wrap:anywhere}.log .me{color:#141414}.ai{max-width:52ch}.log .ai{color:#141414}.log pre{margin:0;background:#17181a;color:#f3f1ec;border-radius:8px;padding:13px 16px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.th{display:flex;align-items:center;gap:10px;color:var(--dim)}.th i{width:11px;height:11px;border-radius:50%;background:var(--red);animation:th 1.1s ease-in-out infinite alternate}@keyframes th{from{transform:scale(.55)}}
+.comp{display:flex;align-items:flex-end;gap:8px;margin:8px 18px 0;border:1.5px solid var(--line);border-radius:22px;padding:6px 6px 6px 8px;background:#fff;box-shadow:0 2px 10px #0000000d}.comp:focus-within{border-color:#14141480}.comp textarea{border:0;background:none;resize:none;min-height:42px;height:42px;padding:9px 8px;outline:0;line-height:1.45}.comp .go{flex:none;width:42px;height:42px;min-height:0;border-radius:50%;background:#141414;color:#fff;display:grid;place-items:center}.comp .go:hover{background:var(--red)}.chat .fine{padding:8px 26px 14px;text-align:center;max-width:none}
+/* sport */
+.pane{display:grid;gap:16px;align-content:start;min-height:350px}.pane>p{color:var(--dim);font-size:17px}.meter{position:relative;height:14px;border-radius:7px;background:var(--line)}.meter i{position:absolute;inset:0 20% 0 62%;background:var(--red)}.meter b{position:absolute;left:0;top:-7px;width:4px;height:28px;margin-left:-2px;border-radius:2px;background:var(--ink)}#sht{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#fps{position:fixed;left:12px;bottom:10px;z-index:9;font-size:13px;background:#141414;color:#fff;padding:3px 9px;border-radius:5px;font-variant-numeric:tabular-nums;pointer-events:none}
+/* the end */
+.end{pointer-events:auto;background:var(--red);color:#fff;--ink:#fff;--btn:#fff;--btni:#141414;pointer-events:auto;min-height:62svh;align-items:flex-end;justify-content:space-between;gap:30px;flex-wrap:wrap}.end h2{font-size:clamp(44px,8vw,120px);max-width:9ch}.end .btn:hover{background:#141414}
 /* photo */
 #flash{position:fixed;inset:0;background:#fff;z-index:30;opacity:0;pointer-events:none}
 #shot{border:0;padding:0;background:#efeeea;color:#141414;--ink:#141414;--dim:#141414c4;--line:#14141440;--btn:#141414;--btni:#fff;width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border-radius:10px;overflow:auto}#shot::backdrop{background:#000a}
@@ -60,50 +71,54 @@ header{transition:opacity .25s}header.off{opacity:0;pointer-events:none}
 :root{--sh:47svh}body.hero{--sh:66svh}
 #sbg{display:block;position:fixed;inset:0 0 auto;height:var(--sh);background:var(--bg);z-index:3;transition:height .45s,background .7s}
 #sbg::after{content:"";position:absolute;inset:100% 0 auto;height:22px;background:linear-gradient(var(--bg),transparent)}
-#word{z-index:3;font-size:25vw;padding-top:12svh}
+#word{z-index:3;font-size:21vw;padding-top:12svh}
 #c{z-index:4;clip-path:inset(0 0 calc(100% - var(--sh)) 0);transition:clip-path .45s}
-header{gap:15px;padding:4px 16px}header a{font-size:14px}header a.sm{display:none}
+header{gap:14px;padding:4px 16px}header a{font-size:14px}header b{font-size:15px}header a.sm{display:none}header b{white-space:nowrap}#work{padding-top:14px}.w{width:100%;gap:10px;align-content:start;grid-template-columns:minmax(0,1fr) auto}.wh{display:contents}.w h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.w .tabs{grid-area:1/1;gap:13px;font-size:14.5px}.arr{grid-area:1/2;gap:6px}.arr button{width:44px}.deck{grid-column:1/-1}.card{height:max(284px,calc(53svh - 84px))}#sport{padding-top:14px}#sport h2{font-size:25px}#sport .p{gap:8px}.pane{gap:10px}.pane>p{font-size:16px}.card h3{font-size:23px}.pane{min-height:0}.card .tx{padding:14px 16px}.log{padding:14px 14px 4px;gap:10px}.comp{margin:6px 10px 0}.chat .fine{padding:6px 12px 10px}.read li{padding:8px 0}.read li a{font-size:16px}.read li p{display:none}
 section{padding:26px 16px 70px;scroll-margin-top:47svh;min-height:calc(100svh - 47svh)}.p{width:100%;gap:14px;align-content:start}.p h2{font-size:31px}.p>p{font-size:16px}
 #top{min-height:100svh;padding-top:calc(66svh + 26px);padding-bottom:50px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:16px}#top .b{justify-items:start;text-align:left}#top .b p{display:none}#top .a{gap:8px}
 .items{display:flex;overflow-x:auto;min-height:0;margin-inline:-16px;padding:3px 16px;scrollbar-width:none;scroll-snap-type:x proximity}.items button{flex:0 0 27%;scroll-snap-align:center}
-.songs button{padding:6px 0}.spec,.made{grid-template-columns:minmax(0,1fr)}.solid,.end{z-index:5;padding-inline:16px;scroll-margin-top:0}.end{min-height:60svh;padding-block:60px 30px;align-items:flex-start;flex-direction:column;justify-content:space-between}
+.songs button{padding:6px 0}.end{z-index:5;padding-inline:16px;scroll-margin-top:0}.end{min-height:60svh;padding-block:60px 30px;align-items:flex-start;flex-direction:column;justify-content:space-between}
 #shot .g{grid-template-columns:minmax(0,1fr)}#shot img{max-height:38dvh;object-fit:contain;background:#c7c5c0}#shot .f{padding:16px;gap:10px}#shot textarea{min-height:52px;height:52px}#shot h3{font-size:24px}}
 </style>
 </head>
 <body class="hero">
 <div id="sbg"></div>
-<div id="word" aria-hidden="true">Stand-in</div>
+<div id="word" aria-hidden="true">Jordan-O1</div>
 <canvas id="c" role="img" aria-label="A life-size humanoid robot in streetwear with a printed photo of Jordan taped over its face"></canvas>
-<header><b>Stand-in</b><a href="#fit">Fit</a><a href="#sound">Sound</a><a href="#carry">Carry</a><a href="#balance">Balance</a><a href="#learn">Learn</a><a href="#original" class="sm">Contact</a></header>
+<header><b>Jordan Campbell</b><a href="#work">Work</a><a href="#fit">Fit</a><a href="#sound">Sound</a><a href="#sport">Sport</a><a href="#contact" class="sm">Contact</a></header>
 <main>
-<section id="top" data-m="top"><div class="a"><h1>For everywhere Jordan can't be</h1><p>A life-size replacement for Jordan Campbell. It has the clothes, the songs and most of the coordination. The face is a work in progress.</p></div><div class="b"><p class="note">Drag to turn it around</p><a class="btn" href="#fit">Get it dressed</a></div></section>
+<section id="top" data-m="top"><div class="a"><h1>Forward deployed engineer</h1><p>I build software next to the people who have to use it. When I'm not available, this one covers for me. It has my clothes, my songs and most of my coordination.</p></div><div class="b"><p class="note">Drag to turn it around</p><a class="btn" href="#work">See what's on my desk</a></div></section>
 
-<section id="fit" class="t" data-m="fit"><div class="p"><h2>Dressed from the original closet</h2><p>Pick what it wears today, then send Jordan the photo.</p>
+<section id="work" class="t right" data-m="work"><div class="w"><div class="wh"><h2>On my desk</h2><div class="arr"><button id="prev" aria-label="Previous"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button><button id="next" aria-label="Next"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button></div></div>
+<div class="tabs" role="tablist" id="wt"></div>
+<div class="deck" id="deck" tabindex="0" aria-label="Work, swipe or use the arrow keys">
+<article class="card chat" data-k="Building"><div class="log" id="log" aria-live="off"></div><form class="comp" id="cf"><textarea id="ci" rows="1" maxlength="160" aria-label="Message" placeholder="Ask it to build something"></textarea><button class="go" aria-label="Send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></button></form><p class="fine">Type something and it will take over. Replies are scripted for now.</p></article>
+<article class="card" data-k="Projects"><svg class="pic" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0h640v300H0z" fill="#cf1d16"/><path d="M120 60h400a14 14 0 0 1 14 14v226H106V74a14 14 0 0 1 14-14z" fill="#f4f3ef"/><path d="M106 96h428v3H106z" fill="#14141430"/><path d="M134 126h170v22H134zM134 162h128v10H134zM134 182h146v10H134zM134 212h84v30h-84z" fill="#141414"/><path d="M336 126h170v174H336z" fill="#bfbeba"/><circle cx="421" cy="206" r="46" fill="#cf1d16"/></svg><div class="tx"><h3>Project one</h3><p>What it does, who it's for, and the part that was harder than it looked.</p><p class="fine">Placeholder</p></div></article>
+<article class="card" data-k="Projects"><svg class="pic" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0h640v300H0z" fill="#2f4a34"/><path d="M0 252h640v48H0z" fill="#213627"/><path d="M212 252h116v-30H212z" fill="#141414"/><path d="M270 226L236 120l150-62 62 66" fill="none" stroke="#f4f3ef" stroke-width="30" stroke-linejoin="round"/><circle cx="236" cy="120" r="21" fill="#141414"/><circle cx="386" cy="58" r="19" fill="#141414"/><circle cx="270" cy="222" r="23" fill="#141414"/><path d="M448 118l-26 40 8 24M448 118l30 34-4 28" fill="none" stroke="#141414" stroke-width="12"/><path d="M424 194h58v58h-58z" fill="#cf1d16"/></svg><div class="tx"><h3>Project two</h3><p>A second thing worth showing. Add a link, a clip or a demo people can try.</p><p class="fine">Placeholder</p></div></article>
+<article class="card read" data-k="Reading"><div class="tx"><h3>Papers I'm reading</h3><ul><li><a href="https://arxiv.org/abs/2303.04137" target="_blank" rel="noopener">Diffusion Policy: Visuomotor Policy Learning via Action Diffusion</a><p>Note to self goes here, one line.</p></li><li><a href="https://arxiv.org/abs/2304.13705" target="_blank" rel="noopener">Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware</a><p>What stuck, in plain words.</p></li><li><a href="https://arxiv.org/abs/2410.24164" target="_blank" rel="noopener">π₀: A Vision-Language-Action Flow Model for General Robot Control</a><p>What I'd try with it.</p></li></ul><p class="fine">Sample list, not my real one yet</p></div></article>
+<article class="card make" data-k="Making"><div class="vid"><svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M0 0h640v300H0z" fill="#141414"/><circle cx="320" cy="150" r="44" fill="#f4f3ef"/><path d="M306 128v44l38-22z" fill="#141414"/></svg></div><div class="tx"><h3>Things I make</h3><p>The latest video, post or build log sits here, with older ones underneath.</p><p class="fine">Placeholder</p></div></article>
+</div></div></section>
+
+<section id="fit" class="t" data-m="fit"><div class="p"><h2>Dressed from my closet</h2><p>Pick what it wears today, then send me the photo.</p>
 <div><div class="tabs" role="tablist" id="tabs"></div></div><div class="items" id="items"></div>
 <div class="row"><button class="btn" id="snap">Take the photo</button><button class="ghost" id="rand">Randomize</button></div></div></section>
 
-<section id="sound" class="t right" data-m="sound"><div class="p"><h2>It knows what's on repeat</h2><p>Jordan's most played songs this month. Each one gets its own moves.</p>
+<section id="sound" class="t right" data-m="sound"><div class="p"><h2>It knows what I have on repeat</h2><p>My most played songs this month. Each one gets its own moves.</p>
 <ul class="songs" id="songs"></ul>
 <form id="rec"><div class="two"><label>Song<input id="rs" maxlength="60" autocomplete="off" required></label><label>Artist<input id="ra" maxlength="60" autocomplete="off"></label></div><div class="row"><button class="btn">Recommend it</button><span class="note" id="rm" role="status">It will tell you what it thinks.</span></div></form>
 <p class="note">Mock songs, generated in your browser. Spotify comes later.</p></div></section>
 
-<section id="carry" class="t" data-m="carry"><div class="p"><h2>It will help you move. Once.</h2><p>Set the weight. It finds out the same way everybody does.</p>
-<div class="big"><span id="lb">135</span><small>lb</small></div><label><span class="note">Weight on the bar</span><input type="range" id="w" min="45" max="585" step="10" value="135"></label>
-<dl class="read"><div><dt>Reps</dt><dd id="reps">0</dd></div><div><dt>Speed</dt><dd id="spd"></dd></div><div><dt>Status</dt><dd id="stat" role="status"></dd></div></dl></div></section>
+<section id="sport" class="t" data-m="sport"><div class="p"><h2>Built for more than standing</h2>
+<div class="tabs" role="tablist" id="st3"><button role="tab" data-s="carry" aria-selected="true">Lift</button><button role="tab" data-s="balance" aria-selected="false">Soccer</button><button role="tab" data-s="hoops" aria-selected="false">Basketball</button></div>
+<div class="pane" data-p="carry"><p>Set the weight. It finds out the same way I do.</p><div class="big"><span id="lb">135</span><small>lb</small></div><label><span class="note">Weight on the bar</span><input type="range" id="w" min="45" max="585" step="10" value="135"></label>
+<dl class="read"><div><dt>Reps</dt><dd id="reps">0</dd></div><div><dt>Speed</dt><dd id="spd"></dd></div><div><dt>Status</dt><dd id="stat" role="status"></dd></div></dl></div>
+<div class="pane" data-p="balance" hidden><p>It will keep the ball up all day if you leave it alone. So don't.</p><div class="big"><span id="tch">0</span><small>touches</small></div><div class="row"><button class="btn" id="shove">Give it a shove</button><span class="note" id="bst" role="status">Best 0</span></div></div>
+<div class="pane" data-p="hoops" hidden><p>Hold the button, let go in the red. The follow-through is free.</p><div class="big"><span id="mk">0</span><small id="tk">of 0</small></div><div class="meter" aria-hidden="true"><i></i><b id="mt"></b></div><div class="row"><button class="btn" id="sht">Hold to shoot</button><span class="note" id="hs" role="status">Warming up</span></div></div>
+</div></section>
 
-<section id="balance" class="t right" data-m="balance"><div class="p"><h2>Hard to knock off its stride</h2><p>It will keep the ball up all day if you leave it alone. So don't.</p>
-<div class="big"><span id="tch">0</span><small>touches</small></div><div class="row"><button class="btn" id="shove">Give it a shove</button><span class="note" id="bst" role="status">Best 0</span></div></div></section>
-
-<section id="learn" class="t" data-m="learn"><div class="p"><h2>Show it once</h2><p>Press record, drag its hand through a move, and it repeats what you did. Robots are starting to learn from people this way, and it's the work Jordan wants to be doing in 2027.</p>
-<div class="row"><button class="btn" id="recb">Record a move</button><button class="ghost" id="clr">Start over</button></div>
-<dl class="read"><div><dt>Shoulder</dt><dd id="j1"></dd></div><div><dt>Elbow</dt><dd id="j2"></dd></div><div><dt>Moves learned</dt><dd id="mv">1</dd></div></dl><p class="note" id="lst" role="status">Playing a wave it already knows.</p></div></section>
-
-<section class="solid"><div class="in"><div class="spec"><h2>What you're getting</h2><dl>
-<div><dt>Face</dt><dd>One sheet of paper, four strips of red tape</dd></div><div><dt>Wardrobe</dt><dd>17 pieces, 64 outfits before accessories</dd></div><div><dt>Dances</dt><dd>Six, one of them reserved for your recommendations</dd></div><div><dt>Lifts</dt><dd>Up to 495 lb, then it has questions</dd></div><div><dt>Weekday job</dt><dd>None. The original is a forward deployed engineer</dd></div><div><dt>Warranty</dt><dd>Keep away from rain, mostly because of the face</dd></div></dl></div>
-<div class="made"><article><img src="img/gapdle.jpg" alt="Gapdle game screen"><h3>Gapdle</h3><p>Also from this workshop. Two cars, one race, once a day. Guess the winner, then watch the clip.</p></article><article><img src="img/fpl.jpg" alt="FPL Predictor app screen"><h3>FPL Predictor</h3><p>Reads form and fixtures, then tells you who to captain.</p></article></div></div></section>
-<section class="end" id="original"><h2>Or talk to the original</h2><div class="row"><a class="btn" href="mailto:7jacampbell@gmail.com">Email Jordan</a><a class="btn" href="https://github.com/jcamp50">GitHub</a><a class="btn" href="https://www.linkedin.com/in/campbell-jordan">LinkedIn</a></div></section>
+<section class="end" id="contact"><h2>Or talk to the original</h2><div class="row"><a class="btn" href="mailto:7jacampbell@gmail.com">Email me</a><a class="btn" href="https://github.com/jcamp50">GitHub</a><a class="btn" href="https://www.linkedin.com/in/campbell-jordan">LinkedIn</a></div></section>
 </main>
-<div id="flash"></div>
+<div id="flash"></div><div id="fps" hidden></div>
 <dialog id="shot" aria-labelledby="sh"><div class="g"><img id="pic" alt="Photo of the stand-in in the outfit you picked"><div class="f"><h3 id="sh">Send it to Jordan</h3><p id="wearing" class="note"></p>
 <form id="send"><label>Your name<input id="sn" maxlength="60" autocomplete="name" required></label><label>Say something about the fit<textarea id="st" maxlength="300"></textarea></label><div class="row"><button class="btn">Send photo</button><button type="button" class="ghost" id="save" hidden>Save</button></div></form><p class="note" id="sr" role="status">Preview version: nothing gets emailed yet.</p></div></div><button class="x" id="shx" aria-label="Close">×</button></dialog>
 <div id="gl" hidden>The 3D robot needs WebGL, which is turned off in this browser.</div>
