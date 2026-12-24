@@ -26,7 +26,7 @@ const SONGS = [
   { t: 'Side Street', a: 'Sample Artist', d: 'pop', n: 'Hit and hold', bpm: 94, k: '1001000001100000', s: '0000100000001000', h: '1010101010101010', bass: [[0, 38], [3, 38], [7, 41], [9, 36], [14, 33]], ch: [[62, 65, 69, 72], [60, 65, 69, 74]], col: ['#d8c48b', '#3c4a34'] },
   { t: 'Return Window', a: 'Sample Artist', d: 'shuffle', n: 'Shuffle', bpm: 124, k: '1000100010001000', s: '0000100000001000', h: '0010001000100010', bass: [[2, 36], [3, 36], [6, 39], [10, 36], [11, 43], [14, 34]], ch: [[60, 63, 67, 70], [58, 62, 65, 70]], stab: 1, col: ['#e6e2d6', '#5b6fd6'] }];
 const EXTRA = { t: '', a: '', d: 'joy', n: 'Yours', bpm: 118, k: '1000100010001000', s: '0000100000001001', h: '0110011001100111', bass: [[0, 36], [4, 40], [6, 43], [8, 41], [12, 43]], ch: [[60, 64, 67, 71], [57, 60, 65, 69]], stab: 1, col: ['#cf1d16', '#fff'] };
-let ac, out, nz, timer, song = null, t0 = 0, next = 0, stepN = 0;
+let ac, out, nz, timer, song = null, on = false, t0 = 0, next = 0, stepN = 0;
 function boot() { if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = .55; out.connect(c).connect(ac.destination); nz = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
 function env(t, a, dur, v) { const g = ac.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); g.connect(out); return g; }
 function osc(type, f, t, dur, v, { a = .004, to, lp } = {}) { const o = ac.createOscillator(), g = env(t, a, dur, v); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to[0], t + to[1]); if (lp) { const q = ac.createBiquadFilter(); q.frequency.value = lp; o.connect(q).connect(g); } else o.connect(g); o.start(t); o.stop(t + dur + .02); }
@@ -37,8 +37,9 @@ function tick(s, i, t) { const x = i % 16, bar = floor(i / 16), len = 15 / s.bpm
   if (s.h[x] === '1') hiss(t, x % 4 === 2 ? .09 : .035, .12, 8200);
   for (const [p, n] of s.bass) if (p === x) s.log ? osc('sine', m(n + 12), t, .42, .5, { to: [m(n), .09] }) : osc('sawtooth', m(n), t, s.slide ? .55 : .3, .4, { lp: s.slide ? 260 : 420, to: s.slide && x === 11 ? [m(n + 5), .2] : null });
   if (s.stab ? x % 8 === 3 || x === 6 : s.bell ? [0, 3, 6, 10, 13].includes(x) : x === 0 || (s.log && x === 10)) { const D = s.stab ? .22 : s.bell ? .5 : len * (s.long ? 17 : 11); (s.bell ? [C[(x + bar) % C.length] + 12] : C).forEach(n => { osc(s.bell ? 'sine' : 'triangle', m(n), t, D, s.bell ? .2 : .085, { a: s.long ? .12 : .008, lp: 2400 }); if (!s.bell) osc('sawtooth', m(n) * 1.004, t, D, .028, { a: s.long ? .2 : .01, lp: 1100 }); }); } }
-function play(s) { boot(); ac.resume(); stop(); song = s; t0 = next = ac.currentTime + .06; stepN = 0; out.gain.cancelScheduledValues(0); out.gain.setValueAtTime(.55, ac.currentTime); const go = () => { while (next < ac.currentTime + .2) { tick(s, stepN++, next); next += 15 / s.bpm; } }; go(); timer = setInterval(go, 50); }
-function stop() { clearInterval(timer); if (song && ac) out.gain.setTargetAtTime(0, ac.currentTime, .03); song = null; }
+function play(s) { boot(); ac.resume(); stop(); song = s; on = true; t0 = next = ac.currentTime + .06; stepN = 0; out.gain.cancelScheduledValues(0); out.gain.setValueAtTime(.55, ac.currentTime); const go = () => { while (next < ac.currentTime + .2) { tick(s, stepN++, next); next += 15 / s.bpm; } }; go(); timer = setInterval(go, 50); }
+function stop() { clearInterval(timer); if (song && ac) out.gain.setTargetAtTime(0, ac.currentTime, .03); song = null; on = false; }
+const pause = () => { on = false; ac?.suspend(); }, resume = () => { if (song) { on = true; ac.resume(); } }, wake = () => { boot(); ac.resume(); };
 const beat = () => song ? max(0, (ac.currentTime - t0) * song.bpm / 60 / (song.half ? 2 : 1)) : 0, secs = () => song ? max(0, ac.currentTime - t0) : 0;
-window.Mv = { DANCE, SONGS, EXTRA, play, stop, beat, secs, get song() { return song; } };
+window.Mv = { DANCE, SONGS, EXTRA, play, stop, pause, resume, wake, beat, secs, get on() { return on; }, get song() { return song; } };
 }
