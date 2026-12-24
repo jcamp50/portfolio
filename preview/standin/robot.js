@@ -107,9 +107,9 @@ const bare = { legs: [], arms: [], torso: [] };
   for (const [s, k] of [['L', 1], ['R', -1]]) {
     put('ua' + s, mesh(new T.SphereGeometry(.036, 32, 20), MAT.dark), 'arms');
     put('ua' + s, mesh(loft({ rings: [R(-.262, .03), R(-.24, .042), R(-.17, .043, .044, 0, 0, 2.4), R(-.04, .034, .034, 0, 0, 2.4), R(-.02, .02)] }), MAT.shell), 'arms');
-    put('fa' + s, cyl(.043, .062, MAT.dark, 'x')); put('fa' + s, cyl(.03, .072, MAT.metal, 'x')); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'));
-    put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.shell));
-    put('fa' + s, at(box(.05, .1, .006, .002, MAT.dark), 0, -.12, .044)).rotation.x = -.09;
+    put('fa' + s, cyl(.043, .062, MAT.dark, 'x'), 'arms'); put('fa' + s, cyl(.03, .072, MAT.metal, 'x'), 'arms'); put('fa' + s, cyl(.017, .077, MAT.dark, 'x'), 'arms');
+    put('fa' + s, mesh(loft({ rings: [R(-.215, .02), R(-.21, .031, .028, 0, 0, 2.6), R(-.15, .037, .035, 0, .002, 2.6), R(-.07, .046, .044, 0, .004, 2.6), R(-.035, .042, .04, 0, .002, 2.6), R(-.028, .02)] }), MAT.shell), 'arms');
+    put('fa' + s, at(box(.05, .1, .006, .002, MAT.dark), 0, -.12, .044), 'arms').rotation.x = -.09;
     put('fa' + s, at(cyl(.0245, .05, MAT.rubber), 0, -.232, 0)); put('fa' + s, at(cyl(.03, .012, MAT.metal), 0, -.218, 0));
     // hand: palm plus five jointed fingers
     const h = B['ha' + s]; h.fingers = [];
@@ -194,20 +194,67 @@ const print = (bg, draw) => tex(canvas(1024, 1024, (g, w, h) => { g.fillStyle = 
 const type = (g, s, x, y, px, c, w = 700) => { g.save(); g.fillStyle = c; g.textAlign = 'center'; g.font = `${w} ${px}px Geist, Helvetica, Arial, sans-serif`; g.translate(x, y); g.scale(.62, 1); g.fillText(s, 0, 0); g.restore(); };
 
 const { garment, fabric } = window.WEAR;
+/* ---------- wired earphones: two buds on the head and a cable that follows the body ---------- */
+const white = new T.MeshPhysicalMaterial({ color: '#f4f4f2', roughness: .32, clearcoat: .5, clearcoatRoughness: .2 });
+const cords = [];
+function cord(n = 40, r = .0019, k = 6) { // a thin tube whose points can be moved every frame
+  const g = new T.BufferGeometry(), P = new Float32Array(n * k * 3), N = new Float32Array(n * k * 3), I = [];
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) { const a = i * k + j, b = i * k + (j + 1) % k; I.push(a, b, a + k, b, b + k, a + k); }
+  g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setIndex(I);
+  const m = mesh(g, white), t = V(), u = V(), w = V(), up = V(.31, .2, .93).normalize(); m.frustumCulled = false; m.receiveShadow = false;
+  m.run = pts => { const c = new T.CatmullRomCurve3(pts, false, 'centripetal'); for (let i = 0; i < n; i++) { const q = i / (n - 1), p = c.getPoint(q); c.getTangent(q, t); u.crossVectors(t, up).normalize(); w.crossVectors(t, u); for (let j = 0; j < k; j++) { const a = j / k * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), o = (i * k + j) * 3; for (let d = 0; d < 3; d++) { const e = u.getComponent(d) * x + w.getComponent(d) * y; N[o + d] = e; P[o + d] = p.getComponent(d) + e * r; } } } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
+  return m;
+}
+function pods() {
+  const g = new T.Group(), ends = [], grille = MAT.dark;
+  for (const k of [1, -1]) {
+    const b = new T.Group(), body = new T.LatheGeometry([[0, -.0105], [.004, -.0102], [.0072, -.0082], [.0088, -.004], [.0088, 0], [.0072, .0045], [.0044, .0082], [.0018, .0098], [0, .01]].map(p => new T.Vector2(...p)), 28).rotateZ(Math.PI / 2 * k).scale(1, 1.05, 1);
+    b.add(mesh(body, white), at(cyl(.0034, .03, white, 'y', .0044), .001 * k, -.0175, .0025), at(cyl(.0037, .0016, new T.MeshStandardMaterial({ color: '#c9c9c7', roughness: .5 })), .001 * k, -.0315, .0025));
+    const s = mesh(new T.SphereGeometry(.0046, 16, 10).scale(.35, .5, 1), grille, .0072 * k, .002, .0048); b.add(s);
+    b.position.set(.1 * k, .099, -.002); b.rotation.set(-.2, .3 * k, 0); b.scale.setScalar(1.3); g.add(b); const e = new T.Object3D(); e.position.set(.001 * k, -.0335, .0025); b.add(e); ends.push(e);
+  }
+  const lines = [cord(44), cord(44), cord(60, .0022)], split = at(cyl(.0042, .02, white), 0, 0, 0), remote = mesh(new T.CapsuleGeometry(.0042, .022, 4, 12), white), extra = [split, remote]; let spots = null;
+  // Each point of the cable rides on the bit of cloth under it, so it moves with the folds.
+  g.fit = () => {
+    spots = null; const top = cache['tops' + worn.tops]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
+    const hem = (x => { let y = 9; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && Math.abs(p.getX(i) - x) < .02) y = Math.min(y, p.getY(i)); return y; })(-.1);
+    const lay = path => { const s = path.map(([x, y]) => { let i = 0, z = -9; for (let j = 0; j < p.count; j++) if (Math.abs(p.getX(j) - x) < .011 && Math.abs(p.getY(j) - y) < .011 && p.getZ(j) > z) { z = p.getZ(j); i = j; } return { i, z, up: 0 }; });
+      const h = s.map(q => q.z); for (let n = 0; n < 6; n++) for (let j = 1; j < h.length - 1; j++) h[j] = Math.max(h[j], (h[j - 1] + h[j + 1]) / 2); s.forEach((q, j) => { q.up = h[j] - q.z + .0045; }); return s; };
+    const run = [[0, 1.225], [.003, 1.18], [.002, 1.13], [-.004, 1.08], [-.014, 1.03], [-.03, .98], [-.052, .93], [-.076, .89], [-.092, .86], [-.1, .83]].filter(q => q[1] > hem + .02);
+    spots = { top, L: lay([[.064, 1.405], [.052, 1.36], [.034, 1.31], [.014, 1.26], run[0]]), R: lay([[-.064, 1.405], [-.05, 1.36], [-.032, 1.31], [-.013, 1.26], run[0]]), D: lay([...run, [-.1, hem + .008]]) }; };
+  const out = V(), world = s => { out.set(0, 0, 1).transformDirection(B.chest.matrixWorld); return s.map(q => spots.top.getVertexPosition(q.i, V()).addScaledVector(out, q.up)); };
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const update = () => {
+    const on = !!g.parent && shown(g); for (const m of [...lines, ...extra]) { if (!m.parent) Rb.scene?.add(m); m.visible = on; } if (!on) return;
+    const e = ends.map(o => o.getWorldPosition(V())); let l, r, d;
+    if (g.parent === B.head) { if (!spots) g.fit(); if (!spots) { for (const m of [...lines, ...extra]) m.visible = false; return; }
+      const free = (a, b) => { const p = a.clone().lerp(b, .55); p.y -= .012; return p.addScaledVector(out, .016); }, a = world(spots.L), b = world(spots.R);
+      d = world(spots.D); const y = d[0], z = d[d.length - 1]; a[a.length - 1] = b[b.length - 1] = y; l = [e[0], free(e[0], a[0]), ...a]; r = [e[1], free(e[1], b[0]), ...b];
+      d.push(z.clone().add(V(0, -.014, 0)), z.clone().add(V(-.004, -.006, 0)).addScaledVector(out, -.02), z.clone().add(V(-.008, .03, 0)).addScaledVector(out, -.022)); }
+    else { const q = p => g.localToWorld(V(...p)); l = [e[0], q([.08, .16, .012]), q([.03, .246, .008]), q([.012, .2, -.02]), q([0, .02, -.022])]; r = [e[1], q([-.08, .16, .012]), q([-.03, .246, .008]), q([-.012, .2, -.02]), q([0, .02, -.022])]; d = [q([0, .02, -.022]), q([.01, -.14, -.02]), q([-.012, -.3, -.016]), q([.004, -.42, -.01])]; }
+    [l, r, d].forEach((p, i) => lines[i].run(p)); split.position.copy(d[0]); split.quaternion.setFromUnitVectors(V(0, 1, 0), d[0].clone().sub(d[1]).normalize());
+    const c = new T.CatmullRomCurve3(r, false, 'centripetal'); remote.position.copy(c.getPoint(.36)); remote.quaternion.setFromUnitVectors(V(0, 1, 0), c.getTangent(.36).negate());
+  };
+  cords.push(update);
+  // for the product shot: the buds with the cable looped under them
+  g.card = () => { const c = new T.Group(), m = cord(80), n = cord(80), q = (k, a) => a.map(([x, y, z]) => V(x * k, y, z)); const side = k => [V(.1013 * k, .056, .0), ...q(k, [[.1, .0, .004], [.07, -.06, .008], [.02, -.1, .004], [-.05, -.075, 0], [-.045, -.02, 0], [.02, -.01, .003], [.045, -.06, .006], [0, -.13, 0], [0, -.17, 0]])]; m.run(side(1)); n.run(side(-1)); c.add(m, n); return c; };
+  return g;
+}
+
 const ITEMS = {
   tops: [
     { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: () => fabric({ color: '#f1f0ec', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .92, sheen: .25, wear: 'tee' }) },
-    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee' }) }
+    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee' }) },
+    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: () => fabric({ map: 'hoodie.webp', seams: 'hoodie_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: 'hoodie' }) }
   ],
   pants: [
-    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: () => fabric({ map: 'fairfax.webp', seams: 'fairfax_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: 'fairfax' }) },
-    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: () => fabric({ map: 'graph.webp', seams: 'graph_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: 'graph' }) }
+    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: () => fabric({ map: 'fairfax.webp', hold: '#8fadc6', seams: 'fairfax_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: 'fairfax' }) },
+    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: () => fabric({ map: 'graph.webp', hold: '#1d2438', seams: 'graph_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: 'graph' }) }
   ],
   shoes: [
-    { id: 'low', name: 'Low top, white and gum', rig: 1, make: () => shoe({ upper: leather('#eceae4'), sole: foam('#a9743f'), lace: foam('#f6f5f0'), panel: leather('#dedbd2'), toe: leather('#e3e0d8') }) },
-    { id: 'run', name: 'Runner, grey', rig: 1, make: () => shoe({ upper: cloth('#8d9094', { weave: 'mesh', rep: [14, 14] }), sole: foam('#e6e4de'), lace: foam('#2a2b2d'), panel: leather('#c4262a', .4), chunk: 1.45 }) },
-    { id: 'high', name: 'High top, black', rig: 1, make: () => shoe({ upper: cloth('#17181a', { weave: 'twill', rep: [12, 12] }), sole: foam('#efece4'), lace: foam('#f4f1ea'), toe: foam('#efece4'), high: .045 }) },
-    { id: 'boot', name: 'Turf boot, red', rig: 1, make: () => shoe({ upper: leather('#b81f1c', .32), sole: foam('#141516'), lace: foam('#141516'), panel: leather('#f2efe8', .35), chunk: .8 }) }
+    { id: 'tokuten', name: 'Onitsuka Tiger Tokuten, fiery red', make: () => window.WEAR.shoe('tokuten', { hold: '#b9432f' }) },
+    { id: 'gel', name: 'ASICS GEL-1130, cream and silver', make: () => window.WEAR.shoe('gel', { depth: .05, hold: '#d8d5cc' }) },
+    { id: 'gat', name: 'German army trainers, white', make: () => window.WEAR.shoe('gat', { depth: .08, hold: '#e6e4df' }) }
   ],
   extras: [
     { id: 'cap', name: 'Cap, navy', head: true, bone: 'head', make: () => { const g = new T.Group(), m = cloth('#1d2740', { weave: 'twill', rep: [16, 10], bump: .6 }); g.add(mesh(loft({ rings: [R(.166, .093, .117, 0, -.003, 2.4), R(.19, .092, .115, 0, -.005, 2.3), R(.222, .083, .103, 0, -.01, 2.1), R(.25, .052, .064, 0, -.012), R(.262, .003, .003, 0, -.012)], rows: 40 }), m)); const s = new T.Shape(); s.absellipse(0, 0, .088, .092, 0, Math.PI); s.absellipse(0, -.004, .088, .03, Math.PI, 0, true); const b = new T.ExtrudeGeometry(s, { depth: .0035, bevelSize: .002, bevelThickness: .002, curveSegments: 40 }); b.rotateX(Math.PI / 2); const p = b.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - p.getX(i) ** 2 * 3.2 - Math.max(0, p.getZ(i)) * .16); b.computeVertexNormals(); const br = mesh(b, m, 0, .196, .1); br.castShadow = false; g.add(br); g.add(at(mesh(new T.SphereGeometry(.006, 16, 12), m), 0, .264, -.012)); return g; } },
@@ -215,9 +262,7 @@ const ITEMS = {
     { id: 'chain', name: 'Chain, gold', bone: 'chest', make: () => { const g = new T.Group(), n = 104, geo = new T.TorusGeometry(.0056, .0017, 8, 16).scale(1.35, 1, 1); for (let i = 0; i < n; i++) g.add(mesh(geo, MAT.gold)); g.add(mesh(new T.CylinderGeometry(.0135, .0135, .003, 32).rotateX(Math.PI / 2), MAT.gold)); g.fit = () => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.082, .06, f), y = 1.488 - .16 * f ** 2.3; pts.push(V(x, y, skin(x, y, Math.cos(a) > -.15 ? 1 : -1) + (Math.cos(a) > -.15 ? .005 : -.005))); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true); g.children.forEach((l, i) => { if (i === n) { const p = c.getPointAt(0); l.position.set(p.x, p.y - .019, skin(0, p.y - .019 + CH.y, 1) + .006); return; } l.position.copy(c.getPointAt(i / n)); l.quaternion.setFromUnitVectors(V(1, 0, 0), c.getTangentAt(i / n)); l.rotateX(i % 2 ? 1.2 : -.35); }); }; return g; } },
     { id: 'bag', name: 'Crossbody, black', bone: 'chest', make: () => { const g = new T.Group(), m = cloth('#141517', { weave: 'twill', rep: [10, 10], rough: .7 }), st = mesh(new T.BufferGeometry(), m), b = box(.17, .115, .05, .012, m); g.add(st, b); for (const [w, y] of [[.13, .028], [.1, -.012]]) { const z = box(w, .0035, .004, .001, MAT.metal); z.position.set(0, y, .026); b.add(z); } g.fit = () => { const pts = [], N = 15; for (const d of [1, -1]) for (let i = 0; i <= N; i++) { const t = d > 0 ? i / N : 1 - i / N, x = mix(.098, -.165, t), y = mix(1.468, 1.03, t ** .92); if (d < 0 && (i === 0 || i === N)) continue; pts.push(V(x, y, t === 0 ? -.004 : t === 1 ? .01 : skin(x, y, d) + d * .004)); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true), P = [], I = [], M = 140; for (let i = 0; i <= M; i++) { const p = c.getPointAt(i / M % 1), t = c.getTangentAt(i / M % 1), o = V(p.x * .5, 0, p.z).normalize(), side = t.clone().cross(o).normalize().multiplyScalar(.014); P.push(...p.clone().add(side).toArray(), ...p.clone().sub(side).toArray()); if (i < M) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new T.Float32BufferAttribute(P.map((_, i) => 0).slice(0, P.length / 3 * 2), 2)); q.setIndex(I); q.computeVertexNormals(); st.geometry = q; const y = 1.13, x = -.085; b.position.set(x, y - CH.y, skin(x, y, 1) + .03); b.rotation.set(0, -.2, .95); }; return g; } },
     { id: 'shades', name: 'Shades, over the paper', bone: 'head', make: () => { const g = new T.Group(); for (const k of [1, -1]) { const l = box(.058, .034, .007, .003, MAT.gloss); l.position.set(.034 * k, .118, .121); l.rotation.y = .2 * k; g.add(l); const a = box(.005, .009, .12, .001, MAT.dark); a.position.set(.09 * k, .124, .05); g.add(a); const h = box(.034, .009, .006, .001, MAT.dark); h.position.set(.076 * k, .124, .112); h.rotation.y = .42 * k; g.add(h); } g.add(at(box(.018, .006, .006, .001, MAT.dark), 0, .124, .125)); return g; } },
-    ...[['cans', 'Headphones, black', '#17181a', '#2b2c2f'], ['bone', 'Headphones, bone', '#d9d3c4', '#a9743f'], ['redcans', 'Headphones, red', '#b81f1c', '#17181a']].map(([id, name, a, b]) => ({ id, name, bone: 'head', ear: true, make: () => { const g = new T.Group(), m = new T.MeshPhysicalMaterial({ color: a, roughness: .45, clearcoat: .3 }), pad = foam(b), band = mesh(new T.BufferGeometry(), m), inner = mesh(new T.BufferGeometry(), pad); g.add(band, inner);
-      for (const k of [1, -1]) { const c = new T.Group(); c.position.set(.104 * k, .1, -.008); c.rotation.z = -.05 * k; c.add(at(cyl(.043, .02, m, 'x'), .017 * k, 0, 0), at(cyl(.034, .006, MAT.metal, 'x'), .029 * k, 0, 0), at(cyl(.029, .008, m, 'x'), .03 * k, 0, 0), mesh(new T.TorusGeometry(.031, .012, 16, 40).rotateY(Math.PI / 2), pad)); c.scale.z = .9; g.add(c); }
-      g.fit = () => { const hat = worn.extras.has('beanie') ? .312 : worn.extras.has('cap') ? .28 : .25, arc = (rx, top) => new T.CatmullRomCurve3(Array.from({ length: 17 }, (_, i) => { const q = i / 16 * Math.PI; return V(Math.cos(q) * rx, .1 + Math.sin(q) ** .8 * (top - .1), -.01); })); band.geometry.dispose(); band.geometry = new T.TubeGeometry(arc(.119, hat), 60, .0075, 12).scale(1, 1, 1.5); inner.geometry.dispose(); inner.geometry = new T.TubeGeometry(arc(.113, hat - .009), 60, .006, 10).scale(1, 1, 1.7); }; return g; } }))
+    { id: 'pods', name: 'Apple wired EarPods', bone: 'head', ear: true, make: pods }
   ]
 };
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
@@ -229,7 +274,7 @@ function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o
 const drapeSkel = new T.Skeleton(list, list.map(b => new T.Matrix4().fromArray(window.WEAR.pose[b.name])));
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
 function build(cat, id) { const key = cat + id; if (cache[key]) return cache[key]; const it = ITEMS[cat].find(i => i.id === id), made = it.make(); let o;
-  if (cat === 'shoes') { const a = made, b = made.clone(); for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
+  if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
   else { o = [skinned(garment(it.wear), made)]; o[0].bind(drapeSkel, new T.Matrix4()); Rb.scene.add(o[0]); }
   return cache[key] = o; }
@@ -237,7 +282,7 @@ function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
   if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); drape(); }
+  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(w, drape); }
 }
 
 /* ---------- inverse kinematics ---------- */
@@ -269,7 +314,7 @@ function pose(p, dt, rate = 9) {
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
   }
-  root.updateMatrixWorld(true);
+  root.updateMatrixWorld(true); for (const f of cords) f();
   const hp = B.head.getWorldPosition(V()), v = hp.clone().sub(prevHead).divideScalar(Math.max(dt, .004)), acc = v.clone().sub(prevVel).divideScalar(Math.max(dt, .004)); prevHead = hp; prevVel = v; flutter(clamp(acc.length() * .1 + Math.abs(v.y) * .8, 0, 3), Math.min(dt, .03));
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();

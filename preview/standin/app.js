@@ -2,7 +2,7 @@
 const T = THREE, { R, V, cloth, foam, mesh, cyl, at, clamp, mix, smooth } = Rb, $ = i => document.getElementById(i), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, body = document.body, cv = $('c'), PI = Math.PI;
 let S; try { S = studio(cv); } catch (e) { $('gl').hidden = false; throw e; }
 const { r, scene, cam } = S, names = { tops: 'Tops', pants: 'Pants', shoes: 'Shoes', extras: 'Extras' };
-Rb.wear('tops', 'tee'); Rb.wear('pants', 'fairfax'); Rb.wear('shoes', 'low');
+Rb.wear('tops', 'tee'); Rb.wear('pants', 'fairfax'); Rb.wear('shoes', 'tokuten');
 
 /* One long set. The robot stays at the world origin and the set slides under it, so every pose can use world coordinates. */
 const MODES = { // x: where it is on the set, sx: shift in fractions of the screen, d: camera distance, h: look height, up: camera lift, yaw: which way it faces, m: phone framing

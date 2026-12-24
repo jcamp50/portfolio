@@ -25,11 +25,17 @@ function weave(kind) {
 
 /* ---------- material ---------- */
 const flat = new T.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true;
-const loader = new T.TextureLoader(), pics = {};
-const pic = (file, srgb) => pics[file] || (pics[file] = loader.load('wear/' + file, t => { t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; }));
+const pics = {};
+// A plain colour stands in until the picture arrives, so nothing flashes black.
+function pic(file, srgb, hold = '#8080ff') {
+  if (pics[file]) return pics[file];
+  const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = hold; g.fillRect(0, 0, 1, 1);
+  const t = pics[file] = new T.Texture(c), img = new Image(); t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true;
+  img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.ready = true; }; img.src = 'wear/' + file; return t;
+}
 // weave size is in metres per repeat; the garment file knows how many metres its pattern sheet covers
-function fabric({ color = '#fff', map, seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4 }) {
-  const m = new T.MeshPhysicalMaterial({ color, map: map ? pic(map, true) : null, normalMap: seams ? pic(seams) : flat, roughness: rough, sheen, sheenRoughness: .55, sheenColor: new T.Color(tint), specularIntensity: spec, side: T.DoubleSide });
+function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4 }) {
+  const m = new T.MeshPhysicalMaterial({ color, map: map ? pic(map, true, hold) : null, normalMap: seams ? pic(seams) : flat, roughness: rough, sheen, sheenRoughness: .55, sheenColor: new T.Color(tint), specularIntensity: spec, side: T.DoubleSide });
   const u = { weaveMap: { value: weave(kind) }, weaveRep: { value: 50 }, weaveDepth: { value: depth }, inside: { value: inside } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
@@ -44,6 +50,7 @@ function fabric({ color = '#fff', map, seams, kind = 'knit', repeat = .02, depth
         reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix( 1.0, shade, .45 );`);
   };
   if (wear) whenReady(wear, () => { u.weaveRep.value = WEAR[wear].size / repeat; });
+  m.userData.pics = [m.map, seams && m.normalMap].filter(Boolean);
   m.customProgramCacheKey = () => 'fabric';
   return m;
 }
@@ -56,7 +63,7 @@ function fill(g, w) {
   const p = take(Uint16Array, n * 3), P = new Float32Array(n * 3), uv = take(Uint16Array, n * 2), q = take(Int8Array, n * 4), A = new Float32Array(n);
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) P[i * 3 + k] = w.lo[k] + p[i * 3 + k] / 65535 * (w.hi[k] - w.lo[k]); A[i] = q[i * 4 + 3] / 127; }
   const set = (k, a, c, u) => g.setAttribute(k, new T.BufferAttribute(a, c, u)), nr = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nr[i * 4 + k] = q[i * 4 + k];
-  set('position', P, 3); set('uv', uv, 2, true); set('normal', nr, 4, true); g.attributes.normal.itemSize = 4; set('ao', A, 1); set('skinIndex', take(Uint8Array, n * 4), 4); set('skinWeight', take(Uint8Array, n * 4), 4, true);
+  set('position', P, 3); set('uv', uv, 2, true); set('normal', nr, 4, true); g.attributes.normal.itemSize = 4; set('ao', A, 1); if (!w.rigid) { set('skinIndex', take(Uint8Array, n * 4), 4); set('skinWeight', take(Uint8Array, n * 4), 4, true); }
   g.setIndex(new T.BufferAttribute(take(Uint16Array, w.t * 3), 1)); g.computeBoundingSphere(); g.userData.ready = true;
 }
 // Returns a geometry straight away; it fills in when its file arrives.
@@ -67,6 +74,21 @@ function garment(id) {
   if (WEAR[id]) go(); else { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = go; document.head.append(s); }
   return g;
 }
+// Shoes are made as a right foot; the left one is its mirror image, with the tongue label turned back to read properly.
+function mirror(src, w) {
+  const g = src.clone(), p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array, ix = g.index.array, c = w.tongue[2] * 65535;
+  for (let i = 0; i < w.n; i++) { p[i * 3] *= -1; n[i * 4] *= -1; } for (let i = w.tongue[0]; i < w.tongue[1]; i++) if (uv[i * 2 + 1] < .21 * 65535 && uv[i * 2] < .25 * 65535) uv[i * 2] = 2 * c - uv[i * 2];
+  for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.computeBoundingSphere(); return g;
+}
+function shoe(id, opts = {}) {
+  const m = fabric({ map: id + '.webp', seams: id + '_n.webp', wear: id, kind: 'fleece', repeat: .02, depth: .12, sheen: 0, spec: .5, inside: .8, ...opts });
+  m.roughnessMap = m.metalnessMap = pic(id + '_orm.webp', false, '#00d000'); m.roughness = 1; m.metalness = 1;
+  const R = new T.Mesh(garment(id), m), L = new T.Mesh(new T.BufferGeometry(), m); L.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3));
+  for (const o of [L, R]) o.castShadow = o.receiveShadow = true;
+  whenReady(id, () => { const g = mirror(R.geometry, WEAR[id]); for (const k in g.attributes) L.geometry.setAttribute(k, g.attributes[k]); L.geometry.setIndex(g.index); L.geometry.boundingSphere = g.boundingSphere; L.geometry.userData.ready = true; }); return [L, R];
+}
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
-Object.assign(WEAR, { garment, fabric, whenReady, weave });
+// True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
+const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && o.material.userData.pics.every(t => t.userData.ready);
+Object.assign(WEAR, { settled, garment, shoe, fabric, whenReady, weave });
 }

@@ -94,13 +94,15 @@ def run(h1=.016, h2=.008, **k):
     return F
 
 
+FOLD = [(0, 0), (-.0012, -.001), (0, -.0026), (.012, -.003), (.022, -.003)]  # cloth turned in at an opening
+
+
 def finish(F, hem=True):
     """Turned-in edges, so openings have thickness."""
-    fold = [(0, 0), (-.0012, -.001), (0, -.0026), (.012, -.003), (.022, -.003)]
     if hem:
-        strip(F, 'foldhem', [[('front', 'hem', False), ('back', 'hem', True)]], fold)
-        strip(F, 'foldsleeve', [[('sleeveL', 'open', False)], [('sleeveR', 'open', False)]], fold)
-    strip(F, 'foldneck', [[('ribfront', 'top', False), ('ribback', 'top', True)]], fold[:4] + [(.018, -.003)])
+        strip(F, 'foldhem', [[('front', 'hem', False), ('back', 'hem', True)]], FOLD)
+        strip(F, 'foldsleeve', [[('sleeveL', 'open', False)], [('sleeveR', 'open', False)]], FOLD)
+    strip(F, 'foldneck', [[('ribfront', 'top', False), ('ribback', 'top', True)]], FOLD[:4] + [(.018, -.003)])
 
 
 if __name__ == '__main__':

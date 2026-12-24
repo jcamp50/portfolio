@@ -335,6 +335,104 @@ def graph():
     S.normals()
 
 
+# ---------------------------------------------------------------- Supreme x True Religion hoodie
+
+
+def hoodie():
+    S = Sheet('hoodie')
+    s = .00133  # metres per photo pixel
+    at = lambda *q: (np.array(q, float) - [413, 228]) * [s, -s]
+    base = np.array([25, 25, 27], np.float32)
+    rng = np.random.default_rng(5)
+    S.rgb = base + (gaussian_filter(rng.normal(size=(S.px, S.px)), 1) * 9 + gaussian_filter(rng.normal(size=(S.px, S.px)), 60) * 160)[..., None].astype(np.float32)
+    # the print, lifted from the product photo and cleaned up to its own inks
+    im = Image.open(REF + 'u05.png').convert('RGB').crop((280, 285, 552, 540))
+    k = 6
+    big = np.asarray(im.resize((im.width * k, im.height * k), Image.LANCZOS), np.float32)
+    big = gaussian_filter(big, (1.6, 1.6, 0))
+    inks = np.array([(22, 22, 24), (214, 52, 44), (240, 236, 230), (52, 68, 96), (244, 170, 158)], np.float32)
+    d = ((big[:, :, None] - inks) ** 2).sum(3)
+    w = np.exp(-(d - d.min(2, keepdims=True)) / 900)
+    ink = (w[..., None] * inks).sum(2) / w.sum(2, keepdims=True)
+    on = 1 - w[..., 0] / w.sum(2)
+    win, X, Y = S.grid('front')
+    px, py = (X / s + 413 - 280) * k, (-Y / s + 228 - 285) * k
+    ok = (px > 2) & (py > 2) & (px < big.shape[1] - 3) & (py < big.shape[0] - 3)
+    c = sample(ink, px.clip(0, big.shape[1] - 1), py.clip(0, big.shape[0] - 1))
+    a = map_coordinates(on, [py.clip(0, big.shape[0] - 1), px.clip(0, big.shape[1] - 1)], order=1) * ok
+    a = np.clip((a - .45) / .4, 0, 1) * np.clip(abs(X) / .0009 - 5.5, 0, 1)  # the zip splits the print
+    S.rgb[win] += (c - S.rgb[win]) * (a * .94)[..., None]
+    S.h[win] += a * .12
+    # zip: tape, teeth, twin stitches
+    for p, y0, y1 in (('front', -.094, -.632), ('ribfront', 0, -.062)):
+        l = np.array([(0, y0), (0, y1)])
+        S.line(p, l, 9, .5, color=(16, 16, 18), blur=1)
+        S.line(p, l, 4.4, 1.2, color=(58, 58, 60), blur=.8)
+        S.line(p, l, 4.0, .8, (1.5, 1.3), color=(168, 166, 160), blur=.5)
+        for e in (-.012, .012):
+            S.line(p, l + [e, 0], 1.5, .5, (4.2, 2.2), color=(232, 228, 216), alpha=.9)
+        for e in (-.006, .006):
+            S.line(p, l + [e, 0], 1.6, -1.4, blur=1)
+    thread = dict(width=1.9, height=.7, dash=(6.5, 2.4), color=(236, 232, 220), blur=.6)
+    for b in ('front', 'back'):
+        for z in 'LR':
+            S.seam(b, 'side' + z)
+            S.seam(b, 'arm' + z, .012, 1.3)
+            for d in (.004, .0115):
+                S.line(b, S.inset(b, 'arm' + z, d), **thread)
+            S.line(b, S.inset(b, 'neck' + z, .009), **thread)
+            S.seam(b, 'sh' + z)
+            S.seam(b, 'hem' + z, .008)
+            S.line(b, S.inset(b, 'hem' + z, .007), **thread)
+        ribs(S, 'rib' + b)
+    for z in 'LR':
+        for e in ('capF', 'capB', 'seamF', 'seamB'):
+            S.seam('sleeve' + z, e)
+        S.line('sleeve' + z, S.inset('sleeve' + z, 'open', .007), **thread)
+        ribs(S, 'cuff' + z)
+        for e in ('back', 'nF', 'nB'):
+            S.seam('hood' + z, e, .009, 1.2)
+        for d in (.022, .025):
+            S.line('hood' + z, S.inset('hood' + z, 'face', d), 1.1, -.7, (2.4, .8))
+        S.line('hood' + z, S.inset('hood' + z, 'face', .011), 18, .7, blur=2)
+    # kangaroo pocket
+    top = 548
+    L = [(330, top), (322, 590), (305, 625), (277, 652), (286, 690), (293, 722)]
+    for m in (1, -1):
+        q = np.array([at(x, y) for x, y in L]) * [m, 1]
+        c = curve_(q[:4])
+        edge = np.vstack([c, q[4:]])
+        S.line('front', c, 3, -2.2, blur=1.6, color=(10, 10, 11), alpha=.7)
+        S.line('front', np.vstack([[q[0]], [[-.006 * m, q[0][1]]]]), 2.2, -1.6, blur=1.2)
+        for d in (.004, .0105):
+            S.line('front', c + [d * m, -d * .3], **thread)
+            S.line('front', np.array([q[0] + [d * m, -d], (-.012 * m, q[0][1] - d)]), **thread)
+            S.line('front', q[3:] + [d * m, 0], **thread)
+        for j in (0, 3):  # copper rivets
+            v = q[j] + [.007 * m, -.007]
+            S.line('front', np.array([v, v + [1e-4, 0]]), 8.5, 1.6, color=(150, 92, 66), blur=.8)
+            S.line('front', np.array([v, v + [1e-4, 0]]), 3.6, -1., color=(222, 170, 140), blur=.6)
+    m = Image.new('L', (S.px, S.px))
+    half = np.vstack([curve_(np.array([at(x, y) for x, y in L])[:4]), [at(*v) for v in L[4:]]])
+    ImageDraw.Draw(m).polygon([tuple(v) for v in S.p('front', np.vstack([half, half[::-1] * [-1, 1]]))], fill=255)
+    S.h += gaussian_filter(np.asarray(m, np.float32) / 255, 1.8) * 2.2
+    S.rgb = S.rgb.clip(0, 255)
+    S.color(88)
+    S.normals()
+
+
+def curve_(p):
+    from cloth import curve
+    return curve(*p, n=12)
+
+
+def ribs(S, piece):
+    w, X, Y = S.grid(piece)
+    m = S.mask(piece, 3)[w]
+    S.h[w] += m * np.sin(X / .0042 * 2 * np.pi) * .45
+    S.rgb[w] *= (1 + m * np.sin(X / .0042 * 2 * np.pi) * .18)[..., None]
+
+
 if __name__ == '__main__':
     for a in sys.argv[1:]:
         globals()[a]()
