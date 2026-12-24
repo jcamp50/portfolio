@@ -83,7 +83,7 @@ for (const [s, k] of [['L', 1], ['R', -1]]) {
   bone('th' + s, 'hips', .098 * k, -.03, 0); bone('sh' + s, 'th' + s, 0, -L.th, 0); bone('ft' + s, 'sh' + s, 0, -L.sh, 0);
 }
 root.updateMatrixWorld(true);
-const skel = new T.Skeleton(list), SY = 1.41, HY = .92; // shoulder and hip heights in the bind pose
+const skel = new T.Skeleton(list);
 const skinned = (g, m) => { const s = new T.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(skel, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; };
 
 /* ---------- the machine itself ---------- */
@@ -147,52 +147,9 @@ function flutter(push, dt) { liftV += (-lift * 160 - liftV * 9 + push) * dt; lif
 flutter(0, .001);
 
 /* ---------- wardrobe ---------- */
-const W = { // skin weights
-  torso: (x, y) => { const c = smooth(1.06, 1.26, y), h = 1 - smooth(.95, 1.06, y), side = smooth(.13, .21, Math.abs(x)) * smooth(1.3, 1.41, y) * .45; return [[B.chest.i, c * (1 - side)], [B.waist.i, (1 - c) * (1 - h)], [B.hips.i, h], [(x > 0 ? B.uaL : B.uaR).i, side]]; },
-  arm: s => (x, y) => { const e = smooth(SY - L.ua + .06, SY - L.ua - .06, y), t = smooth(SY - .03, SY + .06, y) * .5; return [[B['ua' + s].i, (1 - e) * (1 - t)], [B['fa' + s].i, e], [B.chest.i, t]]; },
-  leg: s => (x, y) => { const k = smooth(HY - L.th + .09, HY - L.th - .09, y), h = smooth(HY - .1, HY + .06, y) * .75; return [[B['th' + s].i, (1 - k) * (1 - h)], [B['sh' + s].i, k], [B.hips.i, h]]; },
-  hips: () => [[B.hips.i, 1]]
-};
-const fold = (seed, amp, fa, fy, hem) => (a, y, t) => { const c = Math.cos(a) * fa, s = Math.sin(a) * fa; return amp * .62 * ((ridge(c + seed + y * 3, y * fy * .8 + s * 1.4, s) - .4) + .5 * (ridge(c * 2.6 + y * 5, y * fy * 1.9 + c * 1.6, s * 2.6 + seed) - .4) + .16 * (noise(c * 7, y * 46, s * 7) - .5)) * (hem ? hem(t) : 1); };
-const rib = (n, amp) => a => Math.sin(a * n) * amp;
-function top({ body, map, sleeveMap, len = .2, fit = 1, hem = .845, ribbed, thick = 0, seed = 1, folds = .013 }) {
-  const f = fit, t = thick, parts = [];
-  const hemR = ribbed ? [R(hem, .152 * f, .112 * f, 0, 0, 2.4), R(hem + .05, .156 * f, .115 * f, 0, 0, 2.4), R(hem + .075, .176 * f, .13 * f, 0, 0, 2.5)] : [R(hem, .19 * f, .136 * f, 0, 0, 2.4), R(hem + .07, .182 * f, .131 * f, 0, 0, 2.4)];
-  parts.push([loft({ rings: [...hemR, R(1.03, .166 * f + t, .122 * f + t, 0, 0, 2.5), R(1.15, .17 * f + t, .127 * f + t, 0, .002, 2.6), R(1.27, .184 * f + t, .132 * f + t, 0, .003, 2.6), R(1.36, .2 * f + t, .12 * f + t, 0, 0, 2.5), R(1.415, .2 * f + t, .095 * f + t, 0, -.004, 2.3), R(1.455, .15 + t, .079 + t, 0, -.006, 2.2), R(1.485, .085 + t, .069 + t, 0, -.004, 2), R(1.492, .064 + t, .06 + t, 0, -.002, 2)], rows: 90, seg: 96, disp: fold(seed, folds, 1.7, 9, q => mix(1, .25, smooth(.7, .95, q)) * (ribbed ? smooth(.03, .16, q) : 1)), weights: W.torso }), body]);
-  for (const [s, k] of [['L', 1], ['R', -1]]) {
-    const x = .194 * k, w = (y, r, dx = 0) => R(SY + y, r * f + t * .7, r * 1.08 * f + t * .7, x + dx * k, 0, 2.1), long = len > .4;
-    const r = long ? [ribbed ? w(-len, .033) : w(-len, .05), ribbed ? w(-len + .045, .034) : w(-len + .05, .052), w(-len + .075, .056), w(-.4, .06), w(-.29, .064), w(-.17, .067)] : [w(-len, .083, .014), w(-len + .07, .08, .01)];
-    parts.push([loft({ rings: [...r, w(-.07, .072), w(-.005, .067, -.01), w(.036, .05, -.026), w(.056, .01, -.048)], rows: long ? 90 : 48, seg: 56, disp: fold(seed + k * 3, long ? folds * .85 : folds * .7, 1.5, long ? 17 : 12, q => 1 - smooth(.8, 1, q)), weights: W.arm(s) }), sleeveMap || body]);
-  }
-  return parts;
-}
-const collar = (m, y = 1.49, r = .066, tube = .0085) => { const g = new T.TorusGeometry(r, tube, 14, 60).rotateX(Math.PI / 2 - .16); g.scale(1, 1, .94); g.translate(0, y, 0); return rigid(g, B.chest.i, m); };
-function rigid(g, i, m) { const n = g.attributes.position.count, a = new Uint16Array(n * 4), w = new Float32Array(n * 4); for (let k = 0; k < n; k++) { a[k * 4] = i; w[k * 4] = 1; } g.setAttribute('skinIndex', new T.BufferAttribute(a, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(w, 4)); return [g, m]; }
-function pants({ m, r = [.092, .088, .092, .1, .104], hem = .055, seed = 5, folds = .012, stack = 1 }) {
-  const parts = [[loft({ rings: [R(.765, .01, .04), R(.785, .06, .085, 0, 0, 2.2), R(.84, .125, .105, 0, -.002, 2.4), R(.9, .156, .118, 0, -.004, 2.5), R(.97, .153, .115, 0, -.004, 2.5), R(1.045, .138, .102, 0, 0, 2.5)], rows: 40, seg: 72, disp: fold(seed, .007, 1.8, 12), weights: W.hips }), m]];
-  for (const [s, k] of [['L', 1], ['R', -1]]) { const x = .092 * k, n = r.length, top = .872;
-    parts.push([loft({ rings: [...r.map((q, i) => R(mix(hem, top - .1, i / (n - 1)), q, q * 1.05, x + (i < 2 ? .006 * k : 0), .002, 2.15)), R(top - .02, r[n - 1] * .93, r[n - 1] * 1.1, x * .92, -.004, 2.1), R(top + .03, r[n - 1] * .62, r[n - 1] * .8, x * .8, -.004)], rows: 100, seg: 60, disp: (a, y, t) => fold(seed + k * 2, folds, 1.5, 11)(a, y, t) + (stack ? smooth(.3, .06, y) * ridge(Math.cos(a) * 1.3 + k, y * 34, Math.sin(a) * 1.3) * .012 * stack : 0), weights: W.leg(s) }), m]); }
-  return parts;
-}
-// shoes hang off the ankle bone, toes toward +z, sole at y = -.08
-function shoe({ upper, sole, lace, high = 0, chunk = 1, panel, toe }) {
-  const g = new T.Group(), prof = t => .034 + .014 * Math.sin(clamp(t * 1.15, 0, 1) * Math.PI * .72) + .004 * Math.sin(t * Math.PI * 2 - 1), h0 = .032 * chunk;
-  const mk = (rows, seg, fn) => { const P = [], U = [], I = []; for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) { P.push(...fn(i / rows, j / seg)); U.push(i / rows, j / seg); if (i < rows && j < seg) { const q = i * (seg + 1) + j; I.push(q, q + seg + 2, q + 1, q, q + seg + 1, q + seg + 2); } } const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(P, 3)); b.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); b.setIndex(I); b.computeVertexNormals(); return b; };
-  const LEN = .295, z0 = -.085, round = t => Math.sqrt(clamp(1 - Math.abs(t * 2 - 1) ** 5));
-  const up = t => mix(.078 + high, .046, smooth(.3, .72, t)) * (1 - .35 * smooth(.86, 1, t)) - (t < .1 ? 0 : .012 * smooth(.08, .2, t) * (1 - smooth(.24, .4, t)));
-  const U = mesh(mk(56, 40, (t, u) => { const a = u * Math.PI, w = prof(t) * round(t) * .97, c = Math.cos(a), s = Math.sin(a) ** .62; return [w * Math.sign(c) * Math.abs(c) ** .72 * (1 - .28 * s * smooth(.75, .2, t)), -.08 + h0 * .8 + up(t) * s * (.25 + .75 * round(t)), z0 + t * LEN]; }), upper); U.material.side = T.DoubleSide; g.add(U);
-  g.add(mesh(mk(56, 36, (t, u) => { const a = u * Math.PI * 2, w = (prof(t) + .006 * chunk) * round(t), c = Math.cos(a), s = Math.sin(a), lift = .012 * smooth(.72, 1, t) + .005 * chunk * smooth(.2, 0, t); return [w * Math.sign(c) * Math.abs(c) ** .45, -.08 + h0 / 2 + lift + Math.sign(s) * h0 / 2 * Math.abs(s) ** .5, z0 - .003 + t * (LEN + .008)]; }), sole)); sole.side = T.DoubleSide;
-  g.add(at(mesh(new T.TorusGeometry(.031, .0085, 14, 40).rotateX(Math.PI / 2).scale(1, 1, 1.28), panel || upper), 0, -.01 + high * .95 + (chunk - 1) * .02, -.03));
-  if (panel) for (const k of [1, -1]) { const p = mesh(mk(20, 8, (t, u) => { const q = mix(.24, .62, t), w = prof(q) * round(q) * 1.0, y = mix(.2, .72, u) * (1 - t * .45); return [k * (w * (1 - .24 * y * y) + .0022), -.08 + h0 * .8 + up(q) * y, z0 + q * LEN - u * .02]; }), panel); p.material.side = T.DoubleSide; g.add(p); }
-  if (toe) g.add(mesh(mk(16, 30, (t, u) => { const q = mix(.8, .995, t), a = u * Math.PI, w = prof(q) * round(q) * .99, c = Math.cos(a), s = Math.sin(a) ** .62; return [w * Math.sign(c) * Math.abs(c) ** .72, -.08 + h0 * .8 + (up(q) * .62) * s * (.25 + .75 * round(q)) + .0025, z0 + q * LEN + .002]; }), toe));
-  for (let i = 0; i < 5; i++) { const t = .4 + i * .062, l = cyl(.0032, .036 - i * .0015, lace, 'x'); l.position.set(0, -.08 + h0 * .8 + up(t) + .002, z0 + t * LEN); l.rotation.y = i % 2 ? .16 : -.16; g.add(l); }
-  return g;
-}
-const leather = (c, r = .5) => new T.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: .12, bumpMap: tex(WEAVE.twill, false, [20, 20]), bumpScale: .15 });
-const foam = c => new T.MeshStandardMaterial({ color: c, roughness: .8 });
-const print = (bg, draw) => tex(canvas(1024, 1024, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); draw && draw(g, w, h); speck(g, w, h, 9000, .035); }));
-const type = (g, s, x, y, px, c, w = 700) => { g.save(); g.fillStyle = c; g.textAlign = 'center'; g.font = `${w} ${px}px Geist, Helvetica, Arial, sans-serif`; g.translate(x, y); g.scale(.62, 1); g.fillText(s, 0, 0); g.restore(); };
 
+const rib = (n, amp) => a => Math.sin(a * n) * amp;
+const foam = c => new T.MeshStandardMaterial({ color: c, roughness: .8 });
 const { garment, fabric } = window.WEAR;
 /* ---------- wired earphones: two buds on the head and a cable that follows the body ---------- */
 const white = new T.MeshPhysicalMaterial({ color: '#f4f4f2', roughness: .32, clearcoat: .5, clearcoatRoughness: .2 });
@@ -213,7 +170,10 @@ function pods() {
     const s = mesh(new T.SphereGeometry(.0046, 16, 10).scale(.35, .5, 1), grille, .0072 * k, .002, .0048); b.add(s);
     b.position.set(.1 * k, .099, -.002); b.rotation.set(-.2, .3 * k, 0); b.scale.setScalar(1.3); g.add(b); const e = new T.Object3D(); e.position.set(.001 * k, -.0335, .0025); b.add(e); ends.push(e);
   }
-  const lines = [cord(44), cord(44), cord(60, .0022)], split = at(cyl(.0042, .02, white), 0, 0, 0), remote = mesh(new T.CapsuleGeometry(.0042, .022, 4, 12), white), extra = [split, remote]; let spots = null;
+  const lines = [cord(44), cord(44), cord(60, .0022)], split = at(cyl(.0042, .02, white), 0, 0, 0), remote = mesh(new T.CapsuleGeometry(.0042, .022, 4, 12), white), extra = [split, remote]; let spots = null, hung = 0;
+  g.worn = g.children.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() }));
+  // 0 is in the ears, 1 is dangling from the stand by the cable
+  g.hang = u => { hung = u; g.children.forEach((b, i) => { const k = i ? -1 : 1, w = g.worn[i]; b.position.lerpVectors(w.p, V(.03 * k, .06, .03), u); b.quaternion.slerpQuaternions(w.q, new T.Quaternion().setFromEuler(new T.Euler(.1, .5 * k, Math.PI * k)), u); }); };
   // Each point of the cable rides on the bit of cloth under it, so it moves with the folds.
   g.fit = () => {
     spots = null; const top = cache['tops' + worn.tops]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
@@ -222,7 +182,7 @@ function pods() {
       const h = s.map(q => q.z); for (let n = 0; n < 6; n++) for (let j = 1; j < h.length - 1; j++) h[j] = Math.max(h[j], (h[j - 1] + h[j + 1]) / 2); s.forEach((q, j) => { q.up = h[j] - q.z + .0045; }); return s; };
     const run = [[0, 1.225], [.003, 1.18], [.002, 1.13], [-.004, 1.08], [-.014, 1.03], [-.03, .98], [-.052, .93], [-.076, .89], [-.092, .86], [-.1, .83]].filter(q => q[1] > hem + .02);
     spots = { top, L: lay([[.064, 1.405], [.052, 1.36], [.034, 1.31], [.014, 1.26], run[0]]), R: lay([[-.064, 1.405], [-.05, 1.36], [-.032, 1.31], [-.013, 1.26], run[0]]), D: lay([...run, [-.1, hem + .008]]) }; };
-  const out = V(), world = s => { out.set(0, 0, 1).transformDirection(B.chest.matrixWorld); return s.map(q => spots.top.getVertexPosition(q.i, V()).addScaledVector(out, q.up)); };
+  const out = V(), world = s => { out.set(0, 0, 1).transformDirection(B.chest.matrixWorld); return s.map(q => window.WEAR.lap(spots.top.getVertexPosition(q.i, V()), spots.top.geometry.attributes.position.getY(q.i)).addScaledVector(out, q.up)); };
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   const update = () => {
     const on = !!g.parent && shown(g); for (const m of [...lines, ...extra]) { if (!m.parent) Rb.scene?.add(m); m.visible = on; } if (!on) return;
@@ -231,7 +191,9 @@ function pods() {
       const free = (a, b) => { const p = a.clone().lerp(b, .55); p.y -= .012; return p.addScaledVector(out, .016); }, a = world(spots.L), b = world(spots.R);
       d = world(spots.D); const y = d[0], z = d[d.length - 1]; a[a.length - 1] = b[b.length - 1] = y; l = [e[0], free(e[0], a[0]), ...a]; r = [e[1], free(e[1], b[0]), ...b];
       d.push(z.clone().add(V(0, -.014, 0)), z.clone().add(V(-.004, -.006, 0)).addScaledVector(out, -.02), z.clone().add(V(-.008, .03, 0)).addScaledVector(out, -.022)); }
-    else { const q = p => g.localToWorld(V(...p)); l = [e[0], q([.08, .16, .012]), q([.03, .246, .008]), q([.012, .2, -.02]), q([0, .02, -.022])]; r = [e[1], q([-.08, .16, .012]), q([-.03, .246, .008]), q([-.012, .2, -.02]), q([0, .02, -.022])]; d = [q([0, .02, -.022]), q([.01, -.14, -.02]), q([-.012, -.3, -.016]), q([.004, -.42, -.01])]; }
+    else { // hanging on its stand, or carried in both hands
+      const q = (a, b) => g.localToWorld(V(...a).lerp(V(...b), 1 - hung)), side = (k, end) => [end, q([.03 * k, .19, .03], [.085 * k, -.02, .01]), q([.018 * k, .254, .004], [.045 * k, -.11, .012]), q([.01 * k, .19, -.022], [.012 * k, -.17, .006]), q([0, .02, -.024], [0, -.2, 0])];
+      l = side(1, e[0]); r = side(-1, e[1]); d = [q([0, .02, -.024], [0, -.2, 0]), q([.012, -.14, -.022], [.006, -.3, .004]), q([-.012, -.3, -.018], [-.01, -.42, 0]), q([.004, -.42, -.012], [.006, -.55, -.006])]; }
     [l, r, d].forEach((p, i) => lines[i].run(p)); split.position.copy(d[0]); split.quaternion.setFromUnitVectors(V(0, 1, 0), d[0].clone().sub(d[1]).normalize());
     const c = new T.CatmullRomCurve3(r, false, 'centripetal'); remote.position.copy(c.getPoint(.36)); remote.quaternion.setFromUnitVectors(V(0, 1, 0), c.getTangent(.36).negate());
   };
@@ -243,9 +205,9 @@ function pods() {
 
 const ITEMS = {
   tops: [
-    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: () => fabric({ color: '#f1f0ec', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .92, sheen: .25, wear: 'tee' }) },
-    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee' }) },
-    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: () => fabric({ map: 'hoodie.webp', seams: 'hoodie_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: 'hoodie' }) }
+    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: () => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .92, sheen: .25, wear: 'tee', top: true }) },
+    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee', top: true }) },
+    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: () => fabric({ map: 'hoodie.webp', seams: 'hoodie_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: 'hoodie', top: true }) }
   ],
   pants: [
     { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: () => fabric({ map: 'fairfax.webp', hold: '#8fadc6', seams: 'fairfax_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: 'fairfax' }) },
@@ -314,11 +276,11 @@ function pose(p, dt, rate = 9) {
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
   }
-  root.updateMatrixWorld(true); for (const f of cords) f();
+  root.updateMatrixWorld(true); ['thL', 'thR'].forEach((b, k) => { window.WEAR.legs.on.value[k].copy(B[b].matrixWorld); window.WEAR.legs.off.value[k].copy(B[b].matrixWorld).invert(); }); for (const f of cords) f();
   const hp = B.head.getWorldPosition(V()), v = hp.clone().sub(prevHead).divideScalar(Math.max(dt, .004)), acc = v.clone().sub(prevVel).divideScalar(Math.max(dt, .004)); prevHead = hp; prevVel = v; flutter(clamp(acc.length() * .1 + Math.abs(v.y) * .8, 0, 3), Math.min(dt, .03));
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, leather, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }

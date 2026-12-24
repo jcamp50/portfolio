@@ -25,21 +25,43 @@ function weave(kind) {
 
 /* ---------- material ---------- */
 const flat = new T.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); flat.needsUpdate = true;
+// The rest of the closet downloads once the page itself is up.
+const after = f => document.readyState === 'complete' ? f() : addEventListener('load', f, { once: true });
 const pics = {};
 // A plain colour stands in until the picture arrives, so nothing flashes black.
-function pic(file, srgb, hold = '#8080ff') {
+function pic(file, srgb, hold = '#8080ff', late) {
   if (pics[file]) return pics[file];
   const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = hold; g.fillRect(0, 0, 1, 1);
   const t = pics[file] = new T.Texture(c), img = new Image(); t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true;
-  img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.ready = true; }; img.src = 'wear/' + file; return t;
+  img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.ready = true; }; const go = () => { img.src = 'wear/' + file; }; late ? after(go) : go(); return t;
 }
+// Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
+const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
+const LEG = { out: .096, into: .135, x: .014, front: .095, grow: .05, back: .082, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+function lap(p, y) { // the same rule as LAP below, for one point on the front; y is its height on the pattern
+  const low = step(1.16, 1, y);
+  for (let k = 0; k < 2; k++) { p.applyMatrix4(legs.off.value[k]); const h = -p.y / LEG.len, x = (p.x - (k ? -LEG.x : LEG.x)) * (k ? -1 : 1), u = x / (x > 0 ? LEG.out : LEG.into), d = u * u < 1 && h < 1.2 ? Math.max(0, (LEG.front + LEG.grow * h) * Math.sqrt(1 - u * u) - .2 * (1 - step(-.35, -.05, h)) - p.z) * .8 * low : 0; p.z += d; p.y -= d * .7; p.applyMatrix4(legs.on.value[k]); }
+  return p;
+}
+const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
+#ifdef USE_SKINNING
+  float low = 1.0 - smoothstep( 1.0, 1.16, position.y );
+  if ( low > 0.0 ) for ( int k = 0; k < 2; k ++ ) {
+    vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? ${f1(LEG.out)} : ${f1(LEG.into)} );
+    if ( u * u < 1.0 && h < 1.2 ) { float m = sqrt( 1.0 - u * u ), f = .2 * ( 1.0 - smoothstep( -.35, -.05, h ) );
+      float d = position.z > 0.0 ? max( 0.0, ( ${f1(LEG.front)} + ${f1(LEG.grow)} * h ) * m - f - q.z ) * .8 * low : - min( .1, max( 0.0, q.z - f + ${f1(LEG.back)} * m ) * .8 * low * smoothstep( -.1, .05, h ) );
+      q.z += d; q.y -= max( d, 0.0 ) * .7; transformed = ( legOn[ k ] * vec4( q, 1.0 ) ).xyz; }
+  }
+#endif`;
 // weave size is in metres per repeat; the garment file knows how many metres its pattern sheet covers
-function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4 }) {
-  const m = new T.MeshPhysicalMaterial({ color, map: map ? pic(map, true, hold) : null, normalMap: seams ? pic(seams) : flat, roughness: rough, sheen, sheenRoughness: .55, sheenColor: new T.Color(tint), specularIntensity: spec, side: T.DoubleSide });
+function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4, top }) {
+  const late = !WEAR[wear]?.n;
+  const m = new T.MeshPhysicalMaterial({ color, map: map ? pic(map, true, hold, late) : null, normalMap: seams ? pic(seams, false, '#8080ff', late) : flat, roughness: rough, sheen, sheenRoughness: .55, sheenColor: new T.Color(tint), specularIntensity: spec, side: T.DoubleSide });
   const u = { weaveMap: { value: weave(kind) }, weaveRep: { value: 50 }, weaveDepth: { value: depth }, inside: { value: inside } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float ao; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = ao;');
+    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ];\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
     s.fragmentShader = 'uniform sampler2D weaveMap; uniform float weaveRep, weaveDepth, inside; varying float vShade;\n' + s.fragmentShader
       // Judge inside from outside by the smooth normal: single triangles turning away at the outline would flicker dark.
       .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'dot( vNormal, vViewPosition ) > - .25 * length( vViewPosition ) ? 1.0 : - 1.0'))
@@ -51,7 +73,7 @@ function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repe
   };
   if (wear) whenReady(wear, () => { u.weaveRep.value = WEAR[wear].size / repeat; });
   m.userData.pics = [m.map, seams && m.normalMap].filter(Boolean);
-  m.customProgramCacheKey = () => 'fabric';
+  m.customProgramCacheKey = () => top ? 'fabric top' : 'fabric';
   return m;
 }
 
@@ -71,7 +93,7 @@ function garment(id) {
   if (geos[id]) return geos[id];
   const g = geos[id] = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3)); g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1);
   const go = () => { fill(g, WEAR[id]); (waiting[id] || []).forEach(f => f()); delete waiting[id]; };
-  if (WEAR[id]) go(); else { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = go; document.head.append(s); }
+  if (WEAR[id]) go(); else { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = go; after(() => document.head.append(s)); }
   return g;
 }
 // Shoes are made as a right foot; the left one is its mirror image, with the tongue label turned back to read properly.
@@ -82,7 +104,7 @@ function mirror(src, w) {
 }
 function shoe(id, opts = {}) {
   const m = fabric({ map: id + '.webp', seams: id + '_n.webp', wear: id, kind: 'fleece', repeat: .02, depth: .12, sheen: 0, spec: .5, inside: .8, ...opts });
-  m.roughnessMap = m.metalnessMap = pic(id + '_orm.webp', false, '#00d000'); m.roughness = 1; m.metalness = 1;
+  m.roughnessMap = m.metalnessMap = pic(id + '_orm.webp', false, '#00d000', !WEAR[id]?.n); m.roughness = 1; m.metalness = 1;
   const R = new T.Mesh(garment(id), m), L = new T.Mesh(new T.BufferGeometry(), m); L.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3));
   for (const o of [L, R]) o.castShadow = o.receiveShadow = true;
   whenReady(id, () => { const g = mirror(R.geometry, WEAR[id]); for (const k in g.attributes) L.geometry.setAttribute(k, g.attributes[k]); L.geometry.setIndex(g.index); L.geometry.boundingSphere = g.boundingSphere; L.geometry.userData.ready = true; }); return [L, R];
@@ -90,5 +112,5 @@ function shoe(id, opts = {}) {
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
 // True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
 const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && o.material.userData.pics.every(t => t.userData.ready);
-Object.assign(WEAR, { settled, garment, shoe, fabric, whenReady, weave });
+Object.assign(WEAR, { legs, lap, settled, garment, shoe, fabric, whenReady, weave });
 }

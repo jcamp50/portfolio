@@ -3,7 +3,7 @@
 const T = THREE, Rb = window.Rb;
 function studio(canvas) {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: false });
-  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1;
+  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
   const scene = new T.Scene(), room = new T.Scene();
   // a photo studio seen from inside: soft boxes that fade at the rim, dim walls between them so folds and edges read
   const soft = Rb.tex(Rb.canvas(128, 128, g => { const q = g.createRadialGradient(64, 64, 10, 64, 64, 74); q.addColorStop(0, '#fff'); q.addColorStop(.75, '#b5b5b5'); q.addColorStop(1, '#333'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }));
