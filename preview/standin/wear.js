@@ -33,7 +33,7 @@ function pic(file, srgb, hold = '#8080ff', late) {
   if (pics[file]) return pics[file];
   const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = hold; g.fillRect(0, 0, 1, 1);
   const t = pics[file] = new T.Texture(c), img = new Image(); t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true;
-  img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.ready = true; }; const go = () => { img.src = 'wear/' + file; }; late ? after(go) : go(); return t;
+  img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; t.userData.ready = true; URL.revokeObjectURL(img.src); }; const go = () => fetch('wear/' + file).then(q => q.arrayBuffer()).then(b => { img.src = URL.createObjectURL(new Blob([b], { type: 'image/webp' })); }); late ? after(go) : go(); return t;
 }
 // Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
 const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
