@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -10,8 +11,18 @@ const root = join(here, 'standin');
 const port = Number(process.env.PORT) || 4321;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
+// Real songs need the keys in .env.local. Without them the page keeps its sample songs.
+try { process.loadEnvFile(join(here, '../.env.local')); } catch { /* no keys yet */ }
+const { handleSongs } = await import('../lib/songs-api.mjs').catch(() => ({}));
+
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  if (handleSongs && path.startsWith('/api/songs')) {
+    const post = req.method === 'POST';
+    const answer = await handleSongs(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, ...(post && { body: Readable.toWeb(req), duplex: 'half' }) }));
+    res.writeHead(answer.status, { ...Object.fromEntries(answer.headers), 'cache-control': 'no-store' }).end(await answer.text());
+    return;
+  }
   const file = normalize(join(root, path === '/' ? 'index.html' : path));
   if (!file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
   try {

@@ -1,11 +1,12 @@
 // One-time Spotify sign-in: node scripts/spotify-connect.mjs
 // Needs SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in .env.local, and adds SPOTIFY_REFRESH_TOKEN to it.
+// SPOTIFY_PLAYLIST, the link to the playlist for visitors' picks, can be added before or after.
 // Spotify ends each sign-in after 6 months. Run this again then.
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { topSongs } from '../lib/spotify.mjs';
+import { playlistId, playlistInfo, topSongs } from '../lib/spotify.mjs';
 
 const FILE = new URL('../.env.local', import.meta.url);
 const REDIRECT = 'http://127.0.0.1:8888/callback'; // must match the redirect URI in the Spotify dashboard exactly
@@ -24,7 +25,7 @@ const login = `https://accounts.spotify.com/authorize?${new URLSearchParams({
   client_id: env.SPOTIFY_CLIENT_ID,
   response_type: 'code',
   redirect_uri: REDIRECT,
-  scope: 'user-top-read',
+  scope: 'user-top-read playlist-read-private playlist-modify-public playlist-modify-private',
   state,
 })}`;
 
@@ -41,7 +42,7 @@ async function finish(code) {
   if (!body.refresh_token) throw new Error(body.error_description || body.error || `Spotify answered ${res.status}`);
   const kept = text.split('\n').filter((line) => !/^\s*SPOTIFY_REFRESH_TOKEN\s*=/.test(line)).join('\n').trimEnd();
   await writeFile(FILE, `${kept}\nSPOTIFY_REFRESH_TOKEN=${body.refresh_token}\n`, { mode: 0o600 });
-  return topSongs({ ...env, SPOTIFY_REFRESH_TOKEN: body.refresh_token });
+  env.SPOTIFY_REFRESH_TOKEN = body.refresh_token;
 }
 
 const server = createServer(async (req, res) => {
@@ -51,12 +52,19 @@ const server = createServer(async (req, res) => {
   let message = 'Connected. You can close this tab.';
   try {
     if (!url.searchParams.get('code')) throw new Error(url.searchParams.get('error') || 'no code returned');
-    const songs = await finish(url.searchParams.get('code'));
+    await finish(url.searchParams.get('code'));
+    const songs = await topSongs(env);
     const until = new Date();
     until.setMonth(until.getMonth() + 6);
     console.log(`\nConnected until about ${until.toDateString()}. Your top songs right now:`);
     songs.forEach((song, i) => console.log(`  ${i + 1}. ${song.title} by ${song.artist}`));
     if (!songs.length) console.log('  (Spotify returned none for the last four weeks)');
+    if (!env.SPOTIFY_PLAYLIST) console.log('\nNo playlist for visitor picks yet. Add SPOTIFY_PLAYLIST to .env.local when you have one.');
+    else if (!playlistId(env)) console.log('\nSPOTIFY_PLAYLIST is not a playlist link. Copy it from Share > Copy link to playlist.');
+    else {
+      const { name, mine } = await playlistInfo(env);
+      console.log(mine ? `\nVisitor picks will go to "${name}".` : `\n"${name}" belongs to someone else, so picks can't be added. Use a playlist you made.`);
+    }
   } catch (error) {
     message = 'That did not work. The terminal says why.';
     console.error(`\nSpotify sign-in failed: ${error.message}`);
