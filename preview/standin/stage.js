@@ -43,7 +43,7 @@ float softFloor() {
 float softFloor() { return 1.0; }
 #endif
 void main() {`).replace('getShadowMask()', 'softFloor()'); };
-  const floor = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fm); floor.scale.set(6.4, 1, 6); // app.js shrinks it to where shadows fall floor.receiveShadow = true;
+  const floor = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), fm); floor.scale.set(6.4, 1, 6); floor.receiveShadow = true; // app.js shrinks it to where shadows fall
   // where the soles meet the floor
   const blob = Rb.canvas(128, 128, g => { const q = g.createRadialGradient(64, 64, 4, 64, 64, 63); q.addColorStop(0, 'rgba(0,0,0,.62)'); q.addColorStop(.45, 'rgba(0,0,0,.34)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
   const ao = new T.Group(), up = new T.Vector3(); for (const f of ['ftL', 'ftR']) { const m = new T.Mesh(new T.PlaneGeometry(.23, .46).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: Rb.tex(blob), transparent: true, depthWrite: false })); m.position.y = .002; ao.add(m); m.foot = f; }
