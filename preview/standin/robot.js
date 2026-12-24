@@ -189,7 +189,7 @@ function pods() {
   g.hang = u => { hung = u; g.children.forEach((b, i) => { const k = i ? -1 : 1, w = g.worn[i]; b.position.lerpVectors(w.p, V(.03 * k, .06, .03), u); b.quaternion.slerpQuaternions(w.q, new T.Quaternion().setFromEuler(new T.Euler(.1, .5 * k, Math.PI * k)), u); }); };
   // Each point of the cable rides on the bit of cloth under it, so it moves with the folds.
   g.fit = () => {
-    spots = null; const top = cache['tops' + worn.tops]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
+    spots = null; const top = cache['tops' + worn.tops + window.WEAR.fit]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
     const hem = (x => { let y = 9; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && Math.abs(p.getX(i) - x) < .02) y = Math.min(y, p.getY(i)); return y; })(-.1);
     const lay = path => { const s = path.map(([x, y]) => { let i = 0, z = -9; for (let j = 0; j < p.count; j++) if (Math.abs(p.getX(j) - x) < .011 && Math.abs(p.getY(j) - y) < .011 && p.getZ(j) > z) { z = p.getZ(j); i = j; } return { i, z, up: 0 }; });
       const h = s.map(q => q.z); for (let n = 0; n < 6; n++) for (let j = 1; j < h.length - 1; j++) h[j] = Math.max(h[j], (h[j - 1] + h[j + 1]) / 2); s.forEach((q, j) => { q.up = h[j] - q.z + .0045; }); return s; };
@@ -218,13 +218,13 @@ function pods() {
 
 const ITEMS = {
   tops: [
-    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: () => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .92, sheen: .25, wear: 'tee', top: true }) },
-    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: () => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: 'tee_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: 'tee', top: true }) },
-    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: () => fabric({ map: 'hoodie.webp', seams: 'hoodie_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: 'hoodie', top: true }) }
+    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
+    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: w => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: w, top: true }) },
+    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: w => fabric({ map: w + '.webp', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: w, top: true }) }
   ],
   pants: [
-    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: () => fabric({ map: 'fairfax.webp', hold: '#8fadc6', seams: 'fairfax_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: 'fairfax' }) },
-    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: () => fabric({ map: 'graph.webp', hold: '#1d2438', seams: 'graph_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: 'graph' }) }
+    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: w => fabric({ map: w + '.webp', hold: '#8fadc6', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: w }) },
+    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: w => fabric({ map: w + '.webp', hold: '#1d2438', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: w }) }
   ],
   shoes: [
     { id: 'tokuten', name: 'Onitsuka Tiger Tokuten, fiery red', make: () => window.WEAR.shoe('tokuten', { hold: '#b9432f' }) },
@@ -242,22 +242,30 @@ const ITEMS = {
 };
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
 function skin(x, y, side) { // depth of the current top at a point, front or back
-  const it = cache['tops' + worn.tops]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
+  const it = cache['tops' + worn.tops + window.WEAR.fit]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
 // clothes were draped with the arms a little out, so they bind to that pose
 const drapeSkel = new T.Skeleton(list, list.map(b => new T.Matrix4().fromArray(window.WEAR.pose[b.name])));
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
-function build(cat, id) { const key = cat + id; if (cache[key]) return cache[key]; const it = ITEMS[cat].find(i => i.id === id), made = it.make(); let o;
+// Clothes come in two cuts, see WEAR.fit: 'frame' hangs on my own thin frame, 'full' on a hidden mannequin.
+function build(cat, id, fit = window.WEAR.fit) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear && window.WEAR.cut(it.wear, fit), key = cat + id + (w ? fit : ''); if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { o = [skinned(garment(it.wear), made)]; o[0].bind(drapeSkel, new T.Matrix4()); Rb.scene.add(o[0]); }
+  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); Rb.scene.add(o[0]); }
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
   if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(w, drape); }
+  if (cat === 'tops') { bare.torso.forEach((o, i) => o.visible = false); bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(window.WEAR.cut(w), drape); }
+}
+// Swap every top and pair of trousers to the other cut, once all of it has loaded.
+async function refit(fit) {
+  const all = ['tops', 'pants'].flatMap(c => ITEMS[c].flatMap(i => build(c, i.id, fit).map(o => { if (fit !== window.WEAR.fit) o.visible = false; return o; })));
+  while (!all.every(window.WEAR.settled)) await new Promise(f => setTimeout(f, 50));
+  for (const c of ['tops', 'pants']) build(c, worn[c]).forEach(o => o.visible = false);
+  window.WEAR.wearFit(fit); for (const c of ['tops', 'pants']) build(c, worn[c]).forEach(o => o.visible = true); drape();
 }
 
 /* ---------- inverse kinematics ---------- */
@@ -294,6 +302,6 @@ function pose(p, dt, rate = 9) {
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { after, root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { after, root, B, ITEMS, worn, wear, refit, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }

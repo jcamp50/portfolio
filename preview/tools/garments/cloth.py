@@ -4,12 +4,18 @@ A garment is a set of flat pattern pieces (metres). Matching seam edges are cut 
 points and welded, so the rest shape of every triangle stays the flat pattern while the mesh is one skin.
 """
 import json
+import os
 import numpy as np
 from numba import njit
 from scipy.interpolate import PchipInterpolator
 from scipy.spatial import Delaunay, cKDTree
 
 POSE = '/tmp/g/pose.json'  # bone matrices written by dump.mjs
+
+# Two ways to dress the robot: over its own thin frame, or (FIT=full) over a hidden mannequin with a grown
+# man's chest, seat and thighs, in stiffer cloth. Full pieces are saved beside the others with this ending.
+FULL = os.environ.get('FIT') == 'full'
+TAG = '_full' if FULL else ''
 
 # ---------------------------------------------------------------- pattern pieces
 
@@ -248,15 +254,15 @@ def poses():
     return d['bones'], [{k: np.array(v).reshape(4, 4).T for k, v in f.items()} for f in d['frames']]
 
 
-def body(m, legs=0., torso=0., hip=0., shoe=0.):
+def body(m, legs=0., torso=0., hip=0., shoe=0., build=0.):
     """Rounded cones (a, b, ra, rb), ellipsoid-ish torso rows (centre, half sizes). Returns arrays for the SDF."""
     P = lambda b, *q: (m[b] @ np.r_[q, 1])[:3]
     cones = []
     for s in 'LR':
         k = 1 if s == 'L' else -1
-        cones += [(P('ua' + s, 0, 0, 0), P('ua' + s, 0, -.27, 0), .05, .05), (P('fa' + s, 0, 0, 0), P('fa' + s, 0, -.22, 0), .046, .033),
+        cones += [(P('ua' + s, 0, 0, 0), P('ua' + s, 0, -.27, 0), .05 + build * .6, .05 + build * .2), (P('fa' + s, 0, 0, 0), P('fa' + s, 0, -.22, 0), .046, .033),
                   (P('ha' + s, 0, .0, 0), P('ha' + s, 0, -.13, 0), .034, .036),
-                  (P('chest', .05 * k, .24, -.005), P('ua' + s, -.01 * k, .004, 0), .052, .047),
+                  (P('chest', .05 * k, .24, -.005), P('ua' + s, -.01 * k, .004, 0), .052 + build * .5, .047 + build * .7),
                   (P('th' + s, 0, -.02, 0), P('th' + s, 0, -.4, 0), .082 + legs, .062 + legs * .6), (P('sh' + s, 0, 0, 0), P('sh' + s, 0, -.36, 0), .06 + legs * .6, .046 + legs * .4),
                   (P('ft' + s, 0, -.02, -.055), P('ft' + s, 0, -.028, .14), .046, .036), (P('ft' + s, 0, .03, -.03), P('ft' + s, 0, -.02, .04), .046, .044)]
     cones += [(P('neck', 0, -.05, 0), P('neck', 0, .1, .005), .05, .046)]
@@ -266,6 +272,9 @@ def body(m, legs=0., torso=0., hip=0., shoe=0.):
     ys = np.array([-.42, -.36, -.28, -.2, -.1, 0, .08, .16, .215, .25, .275]) + c[1]
     rx = np.array([.07, .122, .142, .138, .138, .15, .162, .165, .15, .1, .04]) + torso
     rz = np.array([.055, .096, .108, .103, .1, .106, .113, .108, .092, .07, .035]) + torso
+    grow = np.array([0, 0, .1, .35, .6, .9, 1, 1, .8, .3, 0]) * build  # chest, back and belly
+    rx += grow
+    rz += grow * 1.1
     rx[:4] += hip
     rz[:4] += hip
     f = np.linspace(ys[0], ys[-1], 60)

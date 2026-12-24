@@ -8,6 +8,9 @@ NECK, SH = .074, .238          # half neck opening, half shoulder width
 CH, LEN = .272, .70            # half chest width, body length from the neck point
 SL, BI, CUFF = .215, .205, .178 # sleeve length (under the cap), half widths at the biceps and the opening
 
+if FULL:
+    CH, SH, BI, CUFF, LEN = .294, .246, .216, .19, .712
+
 
 def tee(h, sl=SL, bi=BI, cuff=CUFF, len_=LEN, ch=CH, sh=SH, cap=.095, hemw=None):
     G = Garment(h)
@@ -83,13 +86,13 @@ def run(h1=.016, h2=.008, **k):
         f = t * (len(fr) - 1)
         i = min(int(f), len(fr) - 2)
         m = {b: fr[i][b] + (fr[i + 1][b] - fr[i][b]) * (f - i) for b in fr[0]}
-        return over(body(m), '/tmp/g/fairfax.npz')
+        return over(body(m, build=.014, hip=.008) if FULL else body(m), f'/tmp/g/fairfax{TAG}.npz')
     G = tee(h1, **k)
     ease = lambda a, b, n: [a + (b - a) * (.5 - .5 * np.cos(np.pi * i / n)) for i in range(n)]
-    X = simulate(G, [0] * 40 + ease(0, 1, 60) + [1] * 60, bodyof, bend=3e-6, stretch=1e-8, log=True, gap=.005)
+    X = simulate(G, [0] * 40 + ease(0, 1, 60) + [1] * 60, bodyof, bend=1.2e-6 if FULL else 3e-6, stretch=1e-8, log=True, gap=.005)
     F = tee(h2, **k)
     F.X = refine(G, F, X)
-    X = simulate(F, [1] * 70, bodyof, bend=3e-6, stretch=1e-8, relax=3, log=True, gap=.005, subs=30, damp=2.5)
+    X = simulate(F, [1] * 70, bodyof, bend=1.2e-6 if FULL else 3e-6, stretch=1e-8, relax=3, log=True, gap=.005, subs=30, damp=2.5)
     F.X = X
     return F
 
@@ -110,5 +113,5 @@ if __name__ == '__main__':
     t = time.time()
     F = run()
     finish(F)
-    save('/tmp/g/tee.npz', F)
+    save(f'/tmp/g/tee{TAG}.npz', F)
     print(len(F.X), len(F.T), time.time() - t)

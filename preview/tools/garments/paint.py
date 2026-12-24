@@ -3,6 +3,7 @@
 python paint.py tee fairfax graph ...   ->  standin/wear/<id>.webp and <id>_n.webp
 """
 import json
+import os
 import sys
 from pathlib import Path
 import numpy as np
@@ -11,12 +12,14 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 
 OUT = Path(__file__).resolve().parents[2] / 'standin' / 'wear'
 REF = '/tmp/ref/'
+TAG = '_full' if os.environ.get('FIT') == 'full' else ''  # see cloth.py
 
 
 class Sheet:
     """Drawing surface addressed by (piece, pattern metres)."""
 
     def __init__(self, id, px=2048):
+        id += TAG
         L = json.load(open(f'/tmp/g/{id}.layout.json'))
         self.id, self.px, self.size, self.names = id, px, L['size'], L['names']
         self.off = {n: np.array(o) for n, o in zip(L['names'], L['off'])}
@@ -207,7 +210,7 @@ def fairfax():
     img = ref('u09.png')
     k = 1.62
     S.rgb = np.zeros((S.px, S.px, 3), np.float32)
-    H = 1.03
+    H = 1.07 if TAG else 1.03
     R = [(0, 216, 655, 216, 380), (.04, 272, 655, 272, 373), (.13, 400, 658, 400, 352), (.2, 520, 659, 520, 337), (.30, 690, 659, 690, 325), (.42, 850, 650, 850, 317), (.62, 1200, 630, 1200, 301), (.85, 1500, 612, 1500, 288), (H, 1760, 598, 1756, 282)]
     Lf = [(0, 216, 657, 216, 953), (.04, 272, 657, 272, 961), (.13, 400, 660, 400, 984), (.2, 520, 661, 520, 999), (.30, 690, 665, 690, 1006), (.42, 850, 682, 850, 1013), (.62, 1200, 700, 1200, 1028), (.85, 1500, 716, 1500, 1040), (H, 1760, 733, 1756, 1046)]
     sc = lambda rows: [(r[0], *(v * k for v in r[1:])) for r in rows]
@@ -286,7 +289,7 @@ def graph():
     S.rgb = np.zeros((S.px, S.px, 3), np.float32)
     F, B = ref('u10.png'), ref('u11.png')
     kf, kb = F.shape[1] / 1200, B.shape[1] / 1000
-    H = .965
+    H = .985 if TAG else .965
     sc = lambda rows, k: [(r[0], *(v * k for v in r[1:])) for r in rows]
     f = {'R': [(0, 239, 574, 212, 372), (.04, 262, 568, 238, 368), (.13, 385, 556, 330, 353), (.2, 440, 540, 420, 338), (.285, 486, 526, 520, 322), (.4, 640, 572, 650, 300), (.6, 830, 556, 830, 276), (.8, 1000, 541, 1010, 258), (H, 1204, 528, 1204, 247)],
          'L': [(0, 239, 578, 200, 754), (.04, 262, 572, 230, 762), (.13, 385, 560, 330, 788), (.2, 440, 545, 430, 812), (.285, 486, 531, 530, 836), (.4, 640, 577, 650, 862), (.6, 830, 612, 830, 899), (.8, 1000, 637, 1010, 928), (H, 1204, 667, 1204, 949)]}

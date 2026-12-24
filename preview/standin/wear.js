@@ -37,19 +37,20 @@ function pic(file, srgb, hold = '#8080ff', late) {
 }
 // Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
 const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
-const LEG = { out: .096, into: .135, x: .014, front: .095, grow: .05, back: .082, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const SHAPE = { frame: [.096, .135, .095, .082], full: [.115, .15, .115, .105] }, shape = { value: new T.Vector4() }; // outer and inner half width, front, back
+const LEG = { x: .014, grow: .05, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 function lap(p, y) { // the same rule as LAP below, for one point on the front; y is its height on the pattern
   const low = step(1.16, 1, y);
-  for (let k = 0; k < 2; k++) { p.applyMatrix4(legs.off.value[k]); const h = -p.y / LEG.len, x = (p.x - (k ? -LEG.x : LEG.x)) * (k ? -1 : 1), u = x / (x > 0 ? LEG.out : LEG.into), d = u * u < 1 && h < 1.2 ? Math.max(0, (LEG.front + LEG.grow * h) * Math.sqrt(1 - u * u) - .2 * (1 - step(-.35, -.05, h)) - p.z) * .8 * low : 0; p.z += d; p.y -= d * .7; p.applyMatrix4(legs.on.value[k]); }
+  for (let k = 0; k < 2; k++) { p.applyMatrix4(legs.off.value[k]); const h = -p.y / LEG.len, x = (p.x - (k ? -LEG.x : LEG.x)) * (k ? -1 : 1), u = x / (x > 0 ? shape.value.x : shape.value.y), d = u * u < 1 && h < 1.2 ? Math.max(0, (shape.value.z + LEG.grow * h) * Math.sqrt(1 - u * u) - .2 * (1 - step(-.35, -.05, h)) - p.z) * .8 * low : 0; p.z += d; p.y -= d * .7; p.applyMatrix4(legs.on.value[k]); }
   return p;
 }
 const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
 #ifdef USE_SKINNING
   float low = 1.0 - smoothstep( 1.0, 1.16, position.y );
   if ( low > 0.0 ) for ( int k = 0; k < 2; k ++ ) {
-    vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? ${f1(LEG.out)} : ${f1(LEG.into)} );
+    vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? legShape.x : legShape.y );
     if ( u * u < 1.0 && h < 1.2 ) { float m = sqrt( 1.0 - u * u ), f = .2 * ( 1.0 - smoothstep( -.35, -.05, h ) );
-      float d = position.z > 0.0 ? max( 0.0, ( ${f1(LEG.front)} + ${f1(LEG.grow)} * h ) * m - f - q.z ) * .8 * low : - min( .1, max( 0.0, q.z - f + ${f1(LEG.back)} * m ) * .8 * low * smoothstep( -.1, .05, h ) );
+      float d = position.z > 0.0 ? max( 0.0, ( legShape.z + ${f1(LEG.grow)} * h ) * m - f - q.z ) * .8 * low : - min( .1, max( 0.0, q.z - f + legShape.w * m ) * .8 * low * smoothstep( -.1, .05, h ) );
       q.z += d; q.y -= max( d, 0.0 ) * .7; transformed = ( legOn[ k ] * vec4( q, 1.0 ) ).xyz; }
   }
 #endif`;
@@ -61,7 +62,7 @@ function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repe
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float ao; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = ao;');
-    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ];\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
+    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
     s.fragmentShader = 'uniform sampler2D weaveMap; uniform float weaveRep, weaveDepth, inside; varying float vShade;\n' + s.fragmentShader
       // Judge inside from outside by the smooth normal: single triangles turning away at the outline would flicker dark.
       .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'dot( vNormal, vViewPosition ) > - .25 * length( vViewPosition ) ? 1.0 : - 1.0'))
@@ -112,5 +113,6 @@ function shoe(id, opts = {}) {
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
 // True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
 const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && o.material.userData.pics.every(t => t.userData.ready);
-Object.assign(WEAR, { legs, lap, settled, garment, shoe, fabric, whenReady, weave });
+const cut = (id, fit = WEAR.fit) => id + (fit === 'full' ? '_full' : ''), wearFit = f => { WEAR.fit = f; shape.value.set(...SHAPE[f]); }; wearFit('full');
+Object.assign(WEAR, { cut, wearFit, legs, lap, settled, garment, shoe, fabric, whenReady, weave });
 }

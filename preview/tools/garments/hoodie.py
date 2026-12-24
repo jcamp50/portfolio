@@ -8,6 +8,8 @@ from tee import FOLD
 
 NECK, SH, CH, LEN = .08, .25, .29, .632
 RIB, CUFFH = .062, .065
+if FULL:
+    SH, CH, LEN = .258, .312, .645
 
 
 def hoodie(h):
@@ -101,7 +103,7 @@ def run(h1=.0175, h2=.0095):
         f = t * (len(fr) - 1)
         i = min(int(f), len(fr) - 2)
         m = {b: fr[i][b] + (fr[i + 1][b] - fr[i][b]) * (f - i) for b in fr[0]}
-        A, S, c = over(body(m, torso=.004), '/tmp/g/fairfax.npz', slack=.002)
+        A, S, c = over(body(m, torso=.004, build=.016 if FULL else 0, hip=.006 if FULL else 0), f'/tmp/g/fairfax{TAG}.npz', slack=.002)
         return np.vstack([A, [0, 1.655, -.005, 0, 1.72, 0, .098 if head else 1e-3, .1 if head else 1e-3]]), S, c
 
     def throw(G, end=110, start=6):
@@ -127,7 +129,7 @@ def run(h1=.0175, h2=.0095):
         h = np.isin(G.piece, [G.names.index(p) for p in ('hoodL', 'hoodR')])
         v = np.zeros(len(G.X), bool)
         v[G.map[h]] = True
-        return np.where(v[G.Bi].any(1), 2.5e-5, 6e-7)
+        return np.where(v[G.Bi].any(1), 2.5e-5, 1.2e-7 if FULL else 6e-7)
     kw = dict(stretch=1e-8, gap=.008, log=True)
     G = hoodie(h1)
     X = simulate(G, [0] * 45 + ease(0, 1, 60) + [1] * 5 + [2] * 90, bodyof, relax=14, mu=.5, cb=throw(G), bend=bends(G), **kw)
@@ -142,5 +144,5 @@ if __name__ == '__main__':
     strip(F, 'foldhem', [[('ribfront', 'edge', True), ('ribback', 'edge', False)]], FOLD)
     strip(F, 'foldsleeve', [[('cuffL', 'edge', False)], [('cuffR', 'edge', False)]], FOLD)
     strip(F, 'foldhood', [[('hoodL', 'face', True), ('hoodR', 'face', False)]], FOLD)
-    save('/tmp/g/hoodie.npz', F)
+    save(f'/tmp/g/hoodie{TAG}.npz', F)
     print(len(F.X), len(F.T))
