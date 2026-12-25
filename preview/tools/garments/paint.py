@@ -803,41 +803,47 @@ def gathers(S, p, depth):
         S.line(p, t, 1.2, -1.)
 
 
+def marl(S, seed=11):
+    """Grey sweatshirt yarn: pale and dark fibres spun together, which knit up as short soft streaks across the leg."""
+    rng = np.random.default_rng(seed)
+    n = S.px
+    layer = lambda y, x: (lambda a: a / a.std())(gaussian_filter(rng.normal(size=(n, n)).astype(np.float32), (y, x)))
+    streak = layer(.6, 3.2) + .4 * layer(.8, 8) + .6 * layer(1.1, 1.8)
+    return streak / streak.std() * .8 + np.asarray(Image.fromarray(gaussian_filter(rng.normal(size=(n // 8, n // 8)), (2, 4)).astype(np.float32)).resize((n, n), Image.BICUBIC)) * .8
+
+
 def sweats():
+    """Thick brushed fleece: no topstitching down the leg, no creases, only soft rolls."""
     S = Sheet('sweats')
-    grey, deep, pale = np.array([160, 161, 166], np.float32), (92, 93, 99), (188, 189, 193)
-    cloth_noise(S, grey, .8, .9, 32)
-    wrinkles(S, .75, 95, 420, 25, 0, .8, 1.7)
-    st = dict(width=1.1, height=-.6, dash=(2.6, .8), color=deep, alpha=.6)
+    a = marl(S)
+    S.rgb = np.array([186, 188, 194], np.float32) + (a * 7)[..., None] * np.array([1, 1, 1.02], np.float32)
+    seam, line = (148, 150, 157), (160, 162, 169)
+    rng = np.random.default_rng(6)
+    S.h += np.asarray(Image.fromarray(gaussian_filter(rng.normal(size=(S.px // 8, S.px // 8)), 5).astype(np.float32)).resize((S.px, S.px), Image.BICUBIC)) * 7
+    st = dict(width=1., height=-.35, dash=(2.8, .9), color=line, alpha=.7)
     for p in ('frontL', 'frontR', 'backL', 'backR'):
-        S.seam(p, 'out', .008, 1.2)
-        S.seam(p, 'in', .007)
-        S.seam(p, 'rise', .008, 1.2)
-        S.line(p, S.inset(p, 'hem', .012), 22, .35, blur=2)
-        for k in (.019, .024):
+        for e in ('out', 'in', 'rise'):  # plain seams, pressed open inside the thick cloth
+            S.line(p, S.inset(p, e, 0), 2.4, -.9, blur=1.6, color=seam, alpha=.55)
+            S.line(p, S.inset(p, e, .007), 11, .8, blur=5)
+        S.line(p, S.inset(p, 'hem', .013), 24, .8, blur=4)
+        S.line(p, S.inset(p, 'hem', .0265), 5, -.7, blur=2)
+        for k in (.025, .028):
             S.line(p, S.inset(p, 'hem', k), **st)
         gathers(S, p, .042)
-        for e in ('out', 'in', 'rise'):
-            S.line(p, S.inset(p, e, 0), 2.6, 0, color=deep, alpha=.75, blur=1.1)
-            S.line(p, S.inset(p, e, .0055), 5, 0, color=pale, alpha=.45, blur=2)
-            pucker(S, p, e, .5, .016, .008)
-        for d in (.0085, .0115):
-            S.line(p, S.inset(p, 'out', d), **st)
-        pucker(S, p, 'hem', .4, .02, .009)
     for z in 'LR':
-        q = np.array([(.155, -.052), (.196, -.215)])  # slanted hand pockets
-        S.line('front' + z, q, 9, .9, blur=2)
-        S.line('front' + z, q + [.003, 0], 2.4, -2.2, blur=1, color=(58, 59, 64), alpha=.85)
-        S.line('front' + z, q - [.008, 0], **st)
-        a = np.array([(.052, -.092), (.178, -.088), (.180, -.222), (.168, -.238), (.064, -.240), (.052, -.226), (.052, -.092)])
+        q = curve_(np.array([(.150, -.046), (.172, -.12), (.232, -.222)]))  # slanted hand pockets
+        S.line('front' + z, q - [.006, 0], 12, 1.3, blur=4)
+        S.line('front' + z, q + [.002, 0], 2.6, -1.8, blur=1.4, color=(120, 122, 130), alpha=.7)
+        S.line('front' + z, q - [.009, 0], **st)
+        a = np.array([(.056, -.096), (.186, -.092), (.190, -.236), (.176, -.252), (.070, -.254), (.056, -.240), (.056, -.096)])
         im = Image.new('L', (S.px, S.px))
         ImageDraw.Draw(im).polygon([tuple(v) for v in S.p('back' + z, a)], fill=255)
-        S.h += gaussian_filter(np.asarray(im, np.float32) / 255, 1.6) * 1.8
+        S.h += gaussian_filter(np.asarray(im, np.float32) / 255, 2.4) * 2.2
         c = a[:-1].mean(0)
+        S.line('back' + z, a, 2, 0, blur=1.4, color=seam, alpha=.6)
         S.line('back' + z, c + (a[1:] - c) * .93, **st)
-        S.line('back' + z, np.array([(.054, -.108), (.177, -.104)]), **st)
-    worn(S, pale, deep, .22, .34)
-    S.color(88, 1024)
+        S.line('back' + z, np.array([(.058, -.114), (.186, -.110)]), **st)
+    S.color(90)
     S.normals()
 
 

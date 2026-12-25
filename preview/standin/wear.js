@@ -40,6 +40,8 @@ function weave(kind) {
 const YARN = {
   // heather: short light and dark fibres, spun together and knitted in
   heather: (g, S) => { for (let i = 0; i < 15000; i++) { const x = rnd() * S, y = rnd() * S, l = 5 + rnd() * 17, a = (rnd() - .5) * 1.1, c = rnd() < .5 ? 0 : 255; g.strokeStyle = `rgba(${c},${c},${c},${.1 + rnd() * .3})`; g.lineWidth = .8 + rnd() * 1.1; for (const [u, v] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.moveTo(x + u, y + v); g.lineTo(x + u + Math.sin(a) * l, y + v + Math.cos(a) * l); g.stroke(); } } },
+  // marl: pale and dark fibres in soft streaks that follow the rows of the knit
+  marl: (g, S) => { g.lineCap = 'round'; for (let i = 0; i < 9000; i++) { const x = rnd() * S, y = rnd() * S, l = 2 + rnd() * 10, c = rnd() < .5 ? 0 : 255; g.strokeStyle = `rgba(${c},${c},${c},${.05 + rnd() * .17})`; g.lineWidth = 1.2 + rnd() * 2; for (const [u, v] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.moveTo(x + u, y + v); g.lineTo(x + u + l, y + v + (rnd() - .5) * 1.5); g.stroke(); } } },
   // woven cotton: some threads thicker or paler than the next, both ways
   slub: (g, S) => { for (let i = 0; i < 1500; i++) { const x = Math.round(rnd() * S), y = Math.round(rnd() * S), l = 20 + rnd() ** 2 * 190, across = rnd() < .62, c = rnd() < .5 ? 0 : 255; g.fillStyle = `rgba(${c},${c},${c},${.05 + rnd() * .16})`; const w = rnd() < .85 ? 1 : 2; for (const o of [0, -S]) across ? g.fillRect(x + o, y, l, w) : g.fillRect(x, y + o, w, l); } }
 };
