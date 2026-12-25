@@ -37,6 +37,7 @@ function pic(file, srgb, hold = '#8080ff', late) {
 }
 // Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
 const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
+legs.arms = { value: new T.Vector4() }; // first and last bone of each arm
 const shape = { value: new T.Vector4(.115, .15, .115, .105) }; // outer and inner half width, front, back
 const LEG = { x: .014, grow: .05, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 function lap(p, y) { // the same rule as LAP below, for one point on the front; y is its height on the pattern
@@ -47,6 +48,8 @@ function lap(p, y) { // the same rule as LAP below, for one point on the front; 
 const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
 #ifdef USE_SKINNING
   float low = 1.0 - smoothstep( 1.0, 1.16, position.y );
+  vec4 onArm = step( armBones.x, skinIndex ) * step( skinIndex, armBones.yyyy ) + step( armBones.z, skinIndex ) * step( skinIndex, armBones.wwww );
+  low *= 1.0 - smoothstep( .15, .6, dot( onArm, skinWeight ) ); // sleeves go with the arm, not with the leg
   if ( low > 0.0 ) for ( int k = 0; k < 2; k ++ ) {
     vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? legShape.x : legShape.y );
     if ( u * u < 1.0 && h < 1.2 ) { float m = sqrt( 1.0 - u * u ), f = .2 * ( 1.0 - smoothstep( -.35, -.05, h ) );
@@ -62,7 +65,7 @@ function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repe
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float ao; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = ao;');
-    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
+    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.uniforms.armBones = legs.arms; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape, armBones;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
     s.fragmentShader = 'uniform sampler2D weaveMap; uniform float weaveRep, weaveDepth, inside; varying float vShade;\n' + s.fragmentShader
       // Judge inside from outside by the smooth normal: single triangles turning away at the outline would flicker dark.
       .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'dot( vNormal, vViewPosition ) > - .25 * length( vViewPosition ) ? 1.0 : - 1.0'))

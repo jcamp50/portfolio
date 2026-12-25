@@ -163,7 +163,7 @@ function still(g, keep = []) {
     for (const q of [1, -1]) put('sh' + s, at(cyl(.0075, .16, MAT.dark), .026 * q, -.33, -.03), 'legs');
   }
   // fuse the lot, each part riding on its own joint
-  root.updateMatrixWorld(true); skel = new T.Skeleton(list); const parts = { base: [], legs: [], arms: [] }, kind = new Map(['legs', 'arms'].flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
+  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); const parts = { base: [], legs: [], arms: [] }, kind = new Map(['legs', 'arms'].flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
   root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
   for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
 }
@@ -244,21 +244,21 @@ function pods() {
 
 const ITEMS = {
   tops: [
-    { id: 'tee', name: 'Uniqlo U crew neck, white', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
-    { id: 'teeblack', name: 'Uniqlo U crew neck, black', short: true, wear: 'tee', make: w => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: w, top: true }) },
-    { id: 'hoodie', name: 'Supreme x True Religion zip hoodie', wear: 'hoodie', make: w => fabric({ map: w + '.webp', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: w, top: true }) }
+    { id: 'tee', name: 'Crew neck T, white', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
+    { id: 'teeblack', name: 'Crew neck T, black', short: true, wear: 'tee', make: w => fabric({ color: '#17171a', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .9, sheen: .5, tint: '#8a8a92', wear: w, top: true }) },
+    { id: 'hoodie', name: 'Zip hoodie, black', wear: 'hoodie', make: w => fabric({ map: w + '.webp', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: w, top: true }) }
   ],
   pants: [
-    { id: 'fairfax', name: 'H&M baggy jeans, light blue', wear: 'fairfax', make: w => fabric({ map: w + '.webp', hold: '#8fadc6', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: w }) },
-    { id: 'graph', name: 'Graph Zero selvedge, indigo', wear: 'graph', make: w => fabric({ map: w + '.webp', hold: '#1d2438', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: w }) }
+    { id: 'fairfax', name: 'Baggy jeans, light blue', wear: 'fairfax', make: w => fabric({ map: w + '.webp', hold: '#8fadc6', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .45, rough: .88, sheen: .12, wear: w }) },
+    { id: 'graph', name: 'Selvedge jeans, indigo', wear: 'graph', make: w => fabric({ map: w + '.webp', hold: '#1d2438', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .6, rough: .85, sheen: .04, spec: .25, wear: w }) }
   ],
   shoes: [
-    { id: 'tokuten', name: 'Onitsuka Tiger Tokuten, fiery red', make: () => window.WEAR.shoe('tokuten', { hold: '#b9432f' }) },
-    { id: 'gel', name: 'ASICS GEL-1130, cream and silver', make: () => window.WEAR.shoe('gel', { depth: .05, hold: '#d8d5cc' }) },
+    { id: 'tokuten', name: 'Low sneakers, red', make: () => window.WEAR.shoe('tokuten', { hold: '#b9432f' }) },
+    { id: 'gel', name: 'Runners, cream and silver', make: () => window.WEAR.shoe('gel', { depth: .05, hold: '#d8d5cc' }) },
     { id: 'gat', name: 'German army trainers, white', make: () => window.WEAR.shoe('gat', { depth: .08, hold: '#e6e4df' }) }
   ],
   extras: [
-    { id: 'pods', name: 'Apple wired EarPods', bone: 'head', ear: true, make: pods },
+    { id: 'pods', name: 'Wired earpods', bone: 'head', ear: true, make: pods },
     { id: 'cap', name: 'Cap, navy', head: true, bone: 'head', make: () => { const g = new T.Group(), m = cloth('#1d2740', { weave: 'twill', rep: [16, 10], bump: .6 }); g.add(mesh(loft({ rings: [R(.166, .093, .117, 0, -.003, 2.4), R(.19, .092, .115, 0, -.005, 2.3), R(.222, .083, .103, 0, -.01, 2.1), R(.25, .052, .064, 0, -.012), R(.262, .003, .003, 0, -.012)], rows: 40 }), m)); const s = new T.Shape(); s.absellipse(0, 0, .088, .092, 0, Math.PI); s.absellipse(0, -.004, .088, .03, Math.PI, 0, true); const b = new T.ExtrudeGeometry(s, { depth: .0035, bevelSize: .002, bevelThickness: .002, curveSegments: 40 }); b.rotateX(Math.PI / 2); const p = b.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) - p.getX(i) ** 2 * 3.2 - Math.max(0, p.getZ(i)) * .16); b.computeVertexNormals(); const br = mesh(b, m, 0, .196, .1); br.castShadow = false; g.add(br); g.add(at(mesh(new T.SphereGeometry(.006, 16, 12), m), 0, .264, -.012)); return g; } },
     { id: 'beanie', name: 'Beanie, rust', head: true, bone: 'head', make: () => mesh(loft({ rings: [R(.165, .096, .12, 0, -.002, 2.4), R(.17, .099, .123, 0, -.002, 2.4), R(.21, .097, .118, 0, -.006, 2.3), R(.214, .089, .11, 0, -.008, 2.1), R(.245, .078, .096, 0, -.014), R(.278, .05, .062, 0, -.02), R(.294, .004, .004, 0, -.022)], rows: 70, seg: 160, full: true, disp: rib(44, .0016) }), cloth('#8e3a24', { rep: [30, 14], bump: 1.4, sheen: .6 })) },
     { id: 'chain', name: 'Chain, gold', bone: 'chest', make: () => { const g = new T.Group(), n = 104, geo = new T.TorusGeometry(.0056, .0017, 8, 16).scale(1.35, 1, 1); const links = new T.InstancedMesh(geo, MAT.gold, n), one = new T.Object3D(); links.castShadow = links.receiveShadow = true; links.frustumCulled = false; g.add(links, mesh(new T.CylinderGeometry(.0135, .0135, .003, 32).rotateX(Math.PI / 2), MAT.gold)); g.fit = () => { const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.082, .06, f), y = 1.488 - .16 * f ** 2.3; pts.push(V(x, y, skin(x, y, Math.cos(a) > -.15 ? 1 : -1) + (Math.cos(a) > -.15 ? .005 : -.005))); } const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true); const p = c.getPointAt(0); g.children[1].position.set(p.x, p.y - .019, skin(0, p.y - .019 + CH.y, 1) + .006); for (let i = 0; i < n; i++) { one.position.copy(c.getPointAt(i / n)); one.quaternion.setFromUnitVectors(V(1, 0, 0), c.getTangentAt(i / n)); one.rotateX(i % 2 ? 1.2 : -.35); one.updateMatrix(); links.setMatrixAt(i, one.matrix); } links.instanceMatrix.needsUpdate = true; links.boundingBox = null; }; return g; } },
@@ -298,7 +298,7 @@ function ik(up, low, l1, l2, target, pole, leg, k = 1) {
 }
 
 /* ---------- posing: a mode returns only what differs from standing ---------- */
-const REST = { hx: 0, hy: -.012, hz: 0, hrx: 0, hry: 0, hrz: 0, wx: .02, wy: 0, wz: 0, cx: -.02, cy: 0, cz: 0, nx: .02, ny: 0, nz: 0, Lx: .04, Lz: .13, Ly: 0, Le: .28, Rx: .04, Rz: .13, Ry: 0, Re: .28, curl: .32, wr: 0, pron: 1.1, flx: .115, fly: 0, flz: 0, fla: .16, flp: 0, frx: -.115, fry: 0, frz: 0, fra: -.16, frp: 0 };
+const REST = { hx: 0, hy: -.012, hz: 0, hrx: 0, hry: 0, hrz: 0, wx: .02, wy: 0, wz: 0, cx: -.02, cy: 0, cz: 0, nx: .02, ny: 0, nz: 0, Lx: .04, Lz: .13, Ly: 0, Le: .28, Rx: .04, Rz: .13, Ry: 0, Re: .28, curl: .32, wr: 0, pron: 1.1, curlL: 0, pronL: 0, /* extra for the left hand alone */ flx: .115, fly: 0, flz: 0, fla: .16, flp: 0, frx: -.115, fry: 0, frz: 0, fra: -.16, frp: 0 };
 const now = { ...REST }, e3 = new T.Euler(), foot = V(), tipL = V(), tipR = V();
 let prevHead = V(), prevVel = V();
 function pose(p, dt, rate = 9) {
@@ -310,7 +310,7 @@ function pose(p, dt, rate = 9) {
     const tg = p['ik' + s];
     if (tg) ik(B['ua' + s], B['fa' + s], L.ua, L.fa, tg, p['pole' + s] || V(d * .7, -1, -.5), false, 1 - Math.exp(-(p.ikRate || 16) * dt));
     else { const kk = 1 - Math.exp(-rate * 1.4 * dt); B['ua' + s].quaternion.slerp(q2.setFromEuler(e3.set(n[s + 'x'], n[s + 'y'] * d, n[s + 'z'] * d, 'XYZ')), kk); B['fa' + s].quaternion.slerp(q2.setFromEuler(e3.set(-n[s + 'e'], 0, 0)), kk); }
-    const h = B['ha' + s]; h.quaternion.setFromEuler(e3.set(n.wr, tg && p.grip ? 0 : -d * n.pron, 0)); const c = p.grip ? 1.25 : n.curl; h.fingers.forEach((j, i) => j.forEach((g, m) => g.rotation.x = -(i === 4 ? c * .5 : c * [.7, 1, .8][m] * (1 + (i - 1.5) * .06))));
+    const h = B['ha' + s]; h.quaternion.setFromEuler(e3.set(n.wr, tg && p.grip ? 0 : -d * (n.pron + (d > 0 ? n.pronL : 0)), 0)); const c = p.grip ? 1.25 : n.curl + (d > 0 ? n.curlL : 0); h.fingers.forEach((j, i) => j.forEach((g, m) => g.rotation.x = -(i === 4 ? c * .5 : c * [.7, 1, .8][m] * (1 + (i - 1.5) * .06))));
     const a = s === 'L' ? 'fl' : 'fr'; foot.set(n[a + 'x'], .08 + n[a + 'y'], n[a + 'z']).applyMatrix4(root.matrixWorld);
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
