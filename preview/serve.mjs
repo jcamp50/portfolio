@@ -13,7 +13,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 // Real songs and photo emails need the keys in .env.local. Without them the page keeps its sample songs and says email is off.
 const keys = await readFile(join(here, '../.env.local'), 'utf8').catch(() => '');
-for (const [, key, value] of keys.matchAll(/^\s*((?:SPOTIFY|RESEND)_\w+|(?:FROM|TO)_EMAIL)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
+for (const [, key, value] of keys.matchAll(/^\s*((?:SPOTIFY|RESEND)_\w+|TO_EMAIL)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
 const { handleSongs } = await import('../lib/songs-api.mjs').catch(() => ({}));
 const { handleFit } = await import('../lib/fit-api.mjs').catch(() => ({}));
 

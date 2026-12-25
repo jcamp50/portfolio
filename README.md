@@ -46,15 +46,14 @@ Spotify ends each sign-in after six months. When that happens `/api/songs` answe
 
 "Send photo" in the closet posts to `/api/fit`, which emails the photo with the visitor's name, note and outfit through [Resend](https://resend.com). Each visitor can send three a day. Resend's free plan stops at 100 emails a day in total.
 
-It needs three variables, in `.env.local` and in the Vercel project:
+It needs two variables, in `.env.local` and in the Vercel project:
 
 ```
 RESEND_API_KEY=...
-FROM_EMAIL=...
 TO_EMAIL=...
 ```
 
-`TO_EMAIL` gets the photos. `FROM_EMAIL` must be on a domain verified in Resend. Leave it out to send from `onboarding@resend.dev`, which only delivers to the Resend account's own address.
+`TO_EMAIL` gets the photos and must be the address of the Resend account, because the emails come from Resend's shared `onboarding@resend.dev`. To use another inbox or your own sender, verify a domain in Resend and change `FROM` in `lib/fit-api.mjs`.
 
 ## Learn More
 
