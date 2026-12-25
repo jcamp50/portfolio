@@ -109,7 +109,7 @@ const side = (u, v) => [[u, v], [1 - u, v]].map(([a, b]) => [a, b]);
 MAT.head = moulded([[[.19, 0], [.19, .3], [.165, .36], [.165, .62], [.19, .68], [.19, .84], [0, .84]], [[.81, 0], [.81, .3], [.835, .36], [.835, .62], [.81, .68], [.81, .84], [1, .84]], [[.19, .84], [.3, .93], [.5, .955], [.7, .93], [.81, .84]]], [...side(.215, .2), ...side(.215, .74), ...side(.12, .74), ...side(.12, .14)], .46);
 MAT.limb = moulded([[[.24, 0], [.24, 1]], [[.76, 0], [.76, 1]], [[0, .84], [.24, .84]], [[.76, .84], [1, .84]], [[0, .16], [1, .16]]], [...side(.28, .3), ...side(.28, .74), ...side(.16, .3), ...side(.16, .74)], .7);
 
-const bare = { legs: [], arms: [] }, shell = [];
+const bare = { legs: [], arms: [], torso: [], core: [], feet: [] }, shell = []; // what clothes cover, drawn only while it shows
 /* Many small parts of one material become a single mesh, so the graphics card is asked once instead of a hundred times. */
 function fuse(list, place, bones) { // place(mesh) gives its matrix; bones(mesh), if given, the joint it rides on
   const by = new Map(), n3 = new T.Matrix3(), v = V(); for (const o of list) by.has(o.material) ? by.get(o.material).push(o) : by.set(o.material, [o]);
@@ -162,8 +162,30 @@ function still(g, keep = []) {
     put('sh' + s, at(cyl(.019, .12, MAT.metal), 0, -.37, 0), 'legs');
     for (const q of [1, -1]) put('sh' + s, at(cyl(.0075, .16, MAT.dark), .026 * q, -.33, -.03), 'legs');
   }
+  // chest: two moulded halves over a dark frame, with a vent and a charging port
+  put('chest', mesh(loft({ rings: [R(-.075, .07, .055, 0, .002), R(-.07, .104, .078, 0, .002, 2.5), R(-.02, .124, .092, 0, .004, 2.6), R(.07, .146, .102, 0, .006, 2.7), R(.14, .155, .098, 0, .004, 2.7), R(.195, .144, .084, 0, 0, 2.6), R(.227, .09, .066), R(.236, .05, .05)], rows: 60, seg: 72 }), MAT.limb), 'torso');
+  for (let i = 0; i < 4; i++) put('chest', at(box(.052 - i * .007, .0045, .01, .0015, MAT.dark), 0, .034 - i * .011, .099 - i * .0012), 'torso');
+  put('chest', at(cyl(.0125, .008, MAT.metal, 'z'), .062, .125, .0985), 'torso'); put('chest', at(cyl(.0095, .01, MAT.gloss, 'z'), .062, .125, .0985), 'torso');
+  // waist: a ribbed sleeve between chest and hips, so it can bend and twist
+  put('waist', mesh(loft({ rings: [R(-.07, .07, .055), R(-.04, .088, .064), R(.03, .084, .062), R(.1, .088, .066), R(.13, .07, .055)], rows: 24 }), MAT.rubber), 'core');
+  for (let i = 0; i < 6; i++) put('waist', at(mesh(new T.TorusGeometry(1, .075, 10, 56).rotateX(Math.PI / 2).scale(.087, .1, .065), MAT.dark), 0, -.018 + i * .0185, 0), 'core');
+  // hips: a dark block the thighs turn in, under a moulded belt
+  put('hips', mesh(loft({ rings: [R(-.105, .03, .035, 0, 0, 2.4), R(-.095, .046, .055, 0, 0, 2.4), R(-.05, .082, .08, 0, 0, 2.5), R(.01, .112, .084, 0, 0, 2.6), R(.03, .1, .07, 0, 0, 2.6)], rows: 48, seg: 72 }), MAT.dark), 'core');
+  put('hips', mesh(loft({ rings: [R(-.022, .1, .075, 0, 0, 2.6), R(-.018, .12, .091, 0, 0, 2.6), R(.012, .127, .094, 0, 0, 2.6), R(.045, .122, .087, 0, 0, 2.6), R(.062, .105, .074, 0, 0, 2.5), R(.066, .07, .055)], rows: 40, seg: 72 }), MAT.limb), 'core');
+  for (const [s, k] of [['L', 1], ['R', -1]]) {
+    put('chest', at(cyl(.034, .07, MAT.dark, 'x'), .15 * k, .205, 0), 'torso');
+    put('ua' + s, mesh(new T.SphereGeometry(.047, 32, 24), MAT.shell), 'torso'); put('ua' + s, at(cyl(.022, .008, MAT.metal, 'x'), .046 * k, 0, 0), 'torso');
+    put('ua' + s, mesh(loft({ rings: [R(-.238, .02), R(-.234, .031, .03, 0, 0, 2.5), R(-.15, .037, .037, 0, .002, 2.5), R(-.06, .038, .039, 0, 0, 2.5), R(-.03, .028)] }), MAT.limb), 'torso');
+    // foot: ankle joint, moulded top, hinged toe, rubber sole flat on the floor
+    const along = (rings, m, o = {}) => { const g = mesh(loft({ rings, rows: 36, seg: 48, full: true, ...o }), m); g.geometry.rotateX(Math.PI / 2); return g; }; // rings run heel to toe; their last offset is down
+    const foot = [cyl(.03, .07, MAT.dark, 'x'), cyl(.02, .082, MAT.metal, 'x'),
+      along([R(-.066, .004, .004, 0, .045), R(-.06, .026, .02, 0, .043, 2.6), R(-.03, .035, .036, 0, .031, 2.6), R(.02, .037, .04, 0, .028, 2.6), R(.07, .041, .028, 0, .038, 2.6), R(.106, .043, .019, 0, .046, 2.8), R(.11, .035, .012, 0, .048)], MAT.shell),
+      along([R(.112, .034, .01, 0, .05), R(.116, .043, .017, 0, .048, 2.8), R(.145, .041, .014, 0, .051, 2.6), R(.168, .028, .009, 0, .055, 2.4), R(.176, .004, .003, 0, .057)], MAT.shell),
+      along([R(-.074, .004, .006, 0, .071, 4), R(-.068, .03, .008, 0, .071, 4), R(-.02, .038, .009, 0, .071, 4), R(.1, .047, .009, 0, .071, 4), R(.15, .043, .009, 0, .071, 4), R(.176, .026, .008, 0, .071, 4), R(.182, .004, .005, 0, .071, 4)], MAT.rubber)];
+    for (const o of foot) { o.rotation.y = .09 * k; put('ft' + s, o, 'feet'); }
+  }
   // fuse the lot, each part riding on its own joint
-  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); const parts = { base: [], legs: [], arms: [] }, kind = new Map(['legs', 'arms'].flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
+  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); const parts = { base: [], legs: [], arms: [], torso: [], core: [], feet: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
   root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
   for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
 }
@@ -215,7 +237,7 @@ function pods() {
   g.hang = u => { hung = u; g.children.forEach((b, i) => { const k = i ? -1 : 1, w = g.worn[i]; b.position.lerpVectors(w.p, V(.03 * k, .06, .03), u); b.quaternion.slerpQuaternions(w.q, new T.Quaternion().setFromEuler(new T.Euler(.1, .5 * k, Math.PI * k)), u); }); };
   // Each point of the cable rides on the bit of cloth under it, so it moves with the folds.
   g.fit = () => {
-    spots = null; const top = cache['tops' + worn.tops]?.[0], p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
+    spots = null; const top = front(), p = top?.geometry.attributes.position; if (!p || p.count < 9) return;
     const hem = (x => { let y = 9; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && Math.abs(p.getX(i) - x) < .02) y = Math.min(y, p.getY(i)); return y; })(-.1);
     const lay = path => { const s = path.map(([x, y]) => { let i = 0, z = -9; for (let j = 0; j < p.count; j++) if (Math.abs(p.getX(j) - x) < .011 && Math.abs(p.getY(j) - y) < .011 && p.getZ(j) > z) { z = p.getZ(j); i = j; } return { i, z, up: 0 }; });
       const h = s.map(q => q.z); for (let n = 0; n < 6; n++) for (let j = 1; j < h.length - 1; j++) h[j] = Math.max(h[j], (h[j - 1] + h[j + 1]) / 2); s.forEach((q, j) => { q.up = h[j] - q.z + .0045; }); return s; };
@@ -267,8 +289,12 @@ const ITEMS = {
   ]
 };
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
+// What cables, chains and straps lie on: the top I'm wearing, or with none, a smooth skin over the shell that is never drawn.
+let body; const front = () => { if (worn.tops) return cache['tops' + worn.tops][0]; if (body) return body;
+  const g = loft({ rings: [R(.8, .12, .1), R(.9, .135, .108), R(.99, .135, .108), R(1.05, .11, .092), R(1.12, .108, .082), R(1.18, .124, .096, 0, .004, 2.6), R(1.27, .143, .102, 0, .006, 2.7), R(1.34, .147, .098, 0, .004, 2.7), R(1.39, .13, .084, 0, 0, 2.5), R(1.425, .085, .066), R(1.47, .044, .044)], rows: 90, seg: 96, full: true }), n = g.attributes.position.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { const y = g.attributes.position.getY(i); I[i * 4] = (y > 1.13 ? B.chest : y > 1.01 ? B.waist : B.hips).i; W[i * 4] = 1; } g.setAttribute('skinIndex', new T.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(W, 4)); return body = skinned(g, MAT.dark); };
 function skin(x, y, side) { // depth of the current top at a point, front or back
-  const it = cache['tops' + worn.tops]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
+  const p = front().geometry.attributes.position; let best = 9, z = side * .1;
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
 // clothes were draped with the arms a little out, so they bind to that pose
@@ -281,9 +307,11 @@ function build(cat, id) { const it = ITEMS[cat].find(i => i.id === id), w = it.w
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
-  if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; build(cat, id).forEach(o => o.visible = true);
-  if (cat === 'pants') bare.legs.forEach(o => o.visible = !!ITEMS.pants.find(i => i.id === id).short);
-  if (cat === 'tops') { bare.arms.forEach(o => o.visible = !!ITEMS.tops.find(i => i.id === id).short); const w = ITEMS.tops.find(i => i.id === id).wear; window.WEAR.whenReady(w, drape); }
+  // id null takes it off
+  if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; if (id) build(cat, id).forEach(o => o.visible = true);
+  const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), show = (k, v) => bare[k].forEach(o => o.visible = v);
+  show('arms', !top || !!top.short); show('torso', !top); show('core', !top || !pants); show('legs', !pants || !!pants.short); show('feet', !worn.shoes);
+  if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, drape) : drape();
 }
 
 /* ---------- inverse kinematics ---------- */
