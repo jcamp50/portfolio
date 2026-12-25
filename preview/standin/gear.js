@@ -76,7 +76,7 @@ function backpack() {
   function ribbon(pts, outs, w, th, n = 46) { const c = new T.CatmullRomCurve3(pts, false, 'centripetal'), o = new T.CatmullRomCurve3(outs.map((q, i) => q.clone().normalize()), false, 'centripetal'), t = V(), s = V(), long = c.getLength(), prof = [[-1, 0], [-1, .7], [-.88, 1], [0, 1.12], [.88, 1], [1, .7], [1, 0], [.88, -.1], [-.88, -.1], [-1, 0]];
     return sheet(n, 9, (u, v) => { const k = prof[Math.round(u * 9)], p = c.getPoint(v), q = o.getPoint(v); c.getTangent(v, t); s.crossVectors(q, t).normalize(); q.crossVectors(t, s).normalize(); const f = Math.min(1, v * n / 2 + .2, (1 - v) * n / 2 + .2); return p.addScaledVector(s, k[0] * w(v)).addScaledVector(q, k[1] * th * f); }, { flip: true, uv: (u, v) => flatUV(prof[Math.round(u * 9)][0] * w(v), v * long) }); }
   { const pad = [], web = []; for (const s of [1, -1]) { pad.push(ribbon([V(.058 * s, -.02, .008), V(.06 * s, -.1, .02), V(.068 * s, -.2, .022), V(.09 * s, -.3, .016), V(.118 * s, -.37, .004)], Array(5).fill(V(0, 0, 1)), () => .03, .011)); web.push(ribbon([V(.118 * s, -.365, .008), V(.135 * s, -.41, .004), V(.13 * s, -.455, -.02)], Array(3).fill(V(s * .3, 0, 1)), () => .011, .003, 16)); } [pad, web].forEach((l, i) => { idle[i].geometry = shaded(merge(l)); }); }
-  const home = { p: V(), q: new T.Quaternion() }; let down = 0, floor = null;
+  const home = { p: V(), q: new T.Quaternion() };
   // sit on whatever top I have on
   g.fit = () => {
     const m = front(), a = m.geometry.attributes, p = a.position; if (p.count < 9) return; const si = a.skinIndex, sw = a.skinWeight, arm = i => { let w = 0; for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (armBones.includes(b)) w += sw.getComponent(i, k); } return w; }, near = (x, y, z, r, f, best) => { for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Q = p.getZ(i); if ((x === null || Math.abs(X - x) < r) && (y === null || Math.abs(Y - y) < r) && (z === null || Math.abs(Q - z) < .035) && arm(i) < .5) best = f(best, X, Y, Q); } return best; };
@@ -89,11 +89,13 @@ function backpack() {
       web.push(ribbon([a4.clone().add(V(-.001 * s, .012, .004)), V((w - .012) * s, 1.13 - 1.2, a4.z * .62), V((w + .005) * s, 1.09 - 1.2, 0), V((w - .008) * s, 1.05 - 1.2, back * .75), on(V(.128 * s, -.43, -.03))], [V(.5 * s, 0, 1), V(s, 0, .8), V(s, 0, 0), V(s, 0, -.5), V(s, 0, -.3)], () => .0115, .003, 30)); }
     [pad, web].forEach((l, i) => { straps[i].geometry.dispose(); straps[i].geometry = shaded(merge(l)); });
   };
-  const wp = V(), wq = new T.Quaternion(), fq = new T.Quaternion(), fp = V(), cq = new T.Quaternion();
-  function place() { const off = down > .001 && floor; straps.forEach(s => s.visible = !off); idle.forEach(s => s.visible = !!off); if (!off) { bag.position.copy(home.p); bag.quaternion.copy(home.q); return; }
-    B.chest.updateWorldMatrix(true, false); floor.updateWorldMatrix(true, false); B.chest.getWorldQuaternion(cq); wp.copy(home.p).applyMatrix4(B.chest.matrixWorld); wq.copy(cq).multiply(home.q); floor.getWorldPosition(fp); floor.getWorldQuaternion(fq); const u = smooth(0, 1, down); wp.lerp(fp, u); wp.y += Math.sin(u * PI) * .1; wq.slerp(fq, u); bag.position.copy(B.chest.worldToLocal(wp)); bag.quaternion.copy(cq.invert()).multiply(wq); }
-  // put it on the floor (u = 1) while I sit; spot marks the middle of its top edge
-  g.rest = (u, spot) => { if (u === down && !u) return; down = u; floor = spot; place(); };
+  // on my back, or somewhere along the way to the floor. stops: where the top edge is in the world at each moment, the first one being my back
+  const wp = V(), wq = new T.Quaternion(), cq = new T.Quaternion(), grab = V(0, .036, -.034); let u = 0, stops = null;
+  function place() { const off = u > .3, from = stops?.[0]; straps.forEach(s => s.visible = !off); idle.forEach(s => s.visible = off); if (!from || u <= from.u) { bag.position.copy(home.p); bag.quaternion.copy(home.q); return; }
+    B.chest.updateWorldMatrix(true, false); B.chest.getWorldQuaternion(cq); from.p.copy(home.p).applyMatrix4(B.chest.matrixWorld); from.q.copy(cq).multiply(home.q); const n = stops.length - 1; let i = 0; while (i < n - 1 && u > stops[i + 1].u) i++; const a = stops[i], b = stops[i + 1], t = clamp((u - a.u) / (b.u - a.u)), h = t * t * (3 - 2 * t), way = (j, k) => V().subVectors(stops[k].p, stops[j].p).multiplyScalar((b.u - a.u) / (stops[k].u - stops[j].u)), A = i ? way(i - 1, i + 1) : V(), Z = i + 1 < n ? way(i, i + 2) : V();
+    wp.copy(a.p).multiplyScalar(2 * t ** 3 - 3 * t * t + 1).addScaledVector(A, t ** 3 - 2 * t * t + t).addScaledVector(b.p, 3 * t * t - 2 * t ** 3).addScaledVector(Z, t ** 3 - t * t); wq.copy(a.q).slerp(b.q, h); bag.position.copy(B.chest.worldToLocal(wp)); bag.quaternion.copy(cq.invert()).multiply(wq); }
+  g.carry = (v, s) => { if (v === u && !u) return; u = v; stops = s; place(); };
+  g.handle = () => { bag.updateWorldMatrix(true, false); return bag.localToWorld(grab.clone()); };
   return g;
 }
 /* ---------- rope chain with a square pendant ---------- */
@@ -131,7 +133,7 @@ function chain() {
 function shades() {
   const g = new T.Group(), black = new T.MeshPhysicalMaterial({ color: '#0b0b0d', roughness: .16, clearcoat: 1, clearcoatRoughness: .06 }), steel = new T.MeshStandardMaterial({ color: '#d4d6d9', roughness: .22, metalness: 1 });
   // the lens dyes what is behind it; a thin clear layer on top carries the reflections
-  const dye = new T.MeshBasicMaterial({ color: '#ff8c12', blending: T.MultiplyBlending, transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false }), lens = new T.MeshPhysicalMaterial({ color: '#ff7a00', roughness: .06, transparent: true, opacity: .34, clearcoat: 1, clearcoatRoughness: .04, side: T.DoubleSide, depthWrite: false });
+  const dye = new T.MeshBasicMaterial({ color: '#ff8c12', blending: T.MultiplyBlending, transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false }), lens = new T.MeshPhysicalMaterial({ color: '#ff7a00', roughness: .06, transparent: true, opacity: .5, clearcoat: 1, clearcoatRoughness: .04, side: T.DoubleSide, depthWrite: false });
   const half = [[0, .0135], [.012, .0165], [.02, .0215], [.069, .0215], [.0725, .018], [.0725, .008], [.069, .005], [.067, -.013], [.06, -.0215], [.02, -.0215], [.0135, -.015], [.0105, -.003], [.006, .003], [0, .0045]], ring = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
   const soft = (l, k) => { const s = new T.Shape(), n = l.length, cut = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(k, d * .45) / d; return [mix(a[0], b[0], t), mix(a[1], b[1], t)]; }; l.forEach((p, i) => { const a = cut(p, l[(i + n - 1) % n]), b = cut(p, l[(i + 1) % n]); s[i ? 'lineTo' : 'moveTo'](...a); s.quadraticCurveTo(...p, ...b); }); s.closePath(); return s; };
   const eye = (k, o = 0) => [[.0185 - o, .0145 + o], [.0625 + o, .0145 + o], [.061 + o, -.0085 - o], [.0555 + o, -.0145 - o], [.0245 - o, -.0145 - o], [.0195 - o, -.009 - o]].map(([x, y]) => [x * k, y]);

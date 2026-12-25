@@ -187,7 +187,7 @@ function begin() { if (ears.next) { const s = ears.next; ears.next = null; Au.pl
 function play(s) { Au.stop(); cur = s; Au.prep?.(s); wakeDock(); if (mode === 'sound' && !ears.amp && !ears.on && !calm) { Au.wake(); ears.next = s; if (!ears.act) Object.assign(ears, { act: 'power', st: 0, t: 0 }); } else { if (mode === 'sound') ears.amp = true; Au.play(s); } songs(); }
 const bound = (m, was) => { return { bend: P.distanceTo(BY()) < .4 ? front : null, duck: was === 'gym' && P.z < -.8 }; };
 function route(m, was) {
-  if (seat.q > 0) { seat.to = m === 'work' ? null : m; return; } // up from the chair first
+  if (seat.q > 0 || bag.q > 0) { seat.to = m === 'work' ? null : m; return; } // up from the chair first
   if (ears.act === 'doff') { stow(); ears.act = null; }
   if (ears.act === 'power' || ears.act === 'back') { if (ears.act === 'back') worn1(); ears.act = null; begin(); }
   if (ears.act === 'grab') { if (m === 'sound') { ears.act = ears.turn = null; ears.amp = true; go(spot(m)); } else ears.to = m; return; } ears.turn = null;
@@ -200,7 +200,7 @@ const reach = (p, w, k) => { p.ikL = loc(.22, .95, .12).lerp(w, k); p.poleL = di
 function carry(u, away) { // u from 0, where I picked them up, to 1, on my head
   const h = Rb.B.head.getWorldPosition(V()), hl = Rb.root.worldToLocal(h.clone()), a = smooth(0, .42, u), b = smooth(.42, .78, u), c = smooth(.74, 1, u), q = ears.from.clone().lerp(V(0, 1.16, .36), a).lerp(V(hl.x, hl.y + .13, hl.z + .16), b).lerp(hl, c); cans.position.copy(Rb.root.localToWorld(q));
   cans.quaternion.copy(Rb.root.quaternion).multiply(ears.fromQ.clone().slerp(new T.Quaternion(), away ? 1 : a)).slerp(Rb.B.head.getWorldQuaternion(new T.Quaternion()), c); cans.scale.setScalar(ears.pop ? smooth(0, .25, u) : 1); }
-const handsFree = () => !trip.on && !seat.to && !gy.act && (mode !== 'court' || hp.s === 'drib') && !sb.live;
+const handsFree = () => !trip.on && !seat.to && (!bag.q || bag.q === 1) && !gy.act && (mode !== 'court' || hp.s === 'drib') && !sb.live;
 function gear(dt, p) { const e = ears; e.t += dt; const button = power.localToWorld(V(0, .014, 0)).add(dir(0, .045, -.115));
   if (!e.act) { if (Au.lost && e.on && mode !== 'sound') { if (calm) stow(); else if (handsFree()) { scene.attach(cans); e.from.set(0, 1.2, -.2); e.fromQ.identity(); Object.assign(e, { act: 'doff', t: 0, pop: true }); } } // the music gave up, so they come off
     else if (Au.on && !trip.on && !seat.to && !calm) { if (mode === 'sound') { if (!e.amp) Object.assign(e, { act: 'power', st: 0, t: 0 }); } else if (!e.on && !wearing1() && handsFree()) { cans.fit?.(); scene.add(cans); e.from.set(0, 1.2, -.2); e.fromQ.identity(); Object.assign(e, { act: 'don', t: 0, pop: true }); } } }
@@ -396,10 +396,19 @@ const office = new T.Group(); office.rotation.y = MODES.work.yaw; G.work.add(off
 const SIT = { hy: -.4, hz: -.03, flx: .13, frx: -.13, flz: .36, frz: .4, fla: .12, fra: -.12, wx: .05, cx: .06, rate: 8, ikRate: 14 }, pL = () => dir(.55, -1, -.35), pR = () => dir(-.55, -1, -.35);
 /* Sitting down: the chair rolls out as I come in from the side, I lower myself, and pull it up to the desk. q runs from standing (0) through seated (.5) to pulled in (1), and backwards when I leave. */
 const seat = { q: 0, to: null }, ROLL = .46;
-const bagSpot = new T.Object3D(); bagSpot.position.set(1.0, .5, .3); bagSpot.rotation.set(.1, 2.7, 0); office.add(bagSpot); // my backpack stands on the floor while I sit
-function settleIn(dt) { if (Rb.worn.extras.has('backpack')) Rb.build('extras', 'backpack')[0].rest(smooth(.02, .4, seat.q), bagSpot); const w = spot('work'), s = seat, down = () => smooth(0, .52, s.q), up = () => smooth(.48, 1, s.q);
-  if (s.to) { s.q = calm ? 0 : s.q - dt / .8; if (s.q <= 0) { const m = s.to; s.q = 0; s.to = null; P.copy(w); route(m, 'work'); } }
-  else if (mode === 'work' && !trip.on && ears.act !== 'grab' && (s.q > 0 || P.distanceTo(w) < .05)) s.q = calm ? 1 : Math.min(1, s.q + dt / 1.1);
+/* My backpack comes off before I sit and goes back on before I leave: a hand to each strap, one arm out, round my left side by its handle, down next to the chair. q runs from on my back (0) to on the floor (1). */
+const bag = { q: 0, on: false }, pack = () => Rb.build('extras', 'backpack')[0], bagSpot = new T.Object3D(); bagSpot.position.set(.74, .5, .02); bagSpot.rotation.set(.1, 2.7, 0); office.add(bagSpot);
+const SWING = [[.24], [.4, .2, 1.43, -.27, -.55], [.54, .43, 1.3, -.04, -1.5], [.68, .52, 1.0, .1, -2.3], [.84]].map(([u, x, y, z, a]) => ({ u, a, at: V(x, y, z), p: V(), q: new T.Quaternion() }));
+function carry() { if (!bag.on) return; const l = SWING.length - 1; SWING.forEach((k, i) => { if (!i) return; if (i === l) { bagSpot.getWorldPosition(k.p); bagSpot.getWorldQuaternion(k.q); } else { k.p.copy(loc(...k.at)); k.q.setFromEuler(new T.Euler(0, Rb.root.rotation.y + k.a, 0)); } }); pack().carry(bag.q, SWING); }
+Rb.after.push(carry);
+function unpack() { const u = bag.q, take = smooth(0, .2, u), hold = smooth(.22, .38, u) * (1 - smooth(.84, .93, u)), low = smooth(.5, .82, u) * (1 - smooth(.86, 1, u)), out = smooth(.24, .46, u), h = pack().handle().add(V(0, .085, 0)), strap = d => Rb.B.chest.localToWorld(V(d * .09, .13, .13));
+  const p = { hy: -.02 - .17 * low, hx: .05 * low, wx: .05 + .1 * take * (1 - out) + .34 * low, wz: LEAN * (.1 * out * (1 - low) + .3 * low), cy: .12 * out * (1 - low) + .3 * low, nx: .1 * take + .15 * low, ny: .25 * out, Rx: -.1 + .25 * low, Rz: .16 + .22 * out, Re: .5, curl: .8, rate: 20, ikRate: 26 + 40 * hold, poleL: dir(1, -.5, -.35), poleR: dir(-1, -.6, -.2) };
+  if (take > .02 && u < .95) p.ikL = loc(.26, .95, .06).lerp(strap(1), take).lerp(h, hold); if (hold > .5) { p.aimL = [V(0, -1, 0), dir(1, 0, .2)]; p.curlL = .7; } if (u < .44) p.ikR = loc(-.26, .95, .06).lerp(strap(-1), take).lerp(loc(-.42, 1.12, -.1), smooth(.24, .42, u)); return p; }
+const LEAN = -1;
+function settleIn(dt) { const w = spot('work'), s = seat, down = () => smooth(0, .52, s.q), up = () => smooth(.48, 1, s.q);
+  bag.on = Rb.worn.extras.has('backpack'); if (!bag.on) bag.q = 0; else if (s.q > 0) bag.q = 1;
+  if (s.to) { s.q = calm ? 0 : Math.max(0, s.q - dt / .8); if (!s.q && bag.q > 0) bag.q = calm ? 0 : Math.max(0, bag.q - dt / 1.15); if (!s.q && !bag.q) { const m = s.to; s.q = 0; s.to = null; P.copy(w); route(m, 'work'); } }
+  else if (mode === 'work' && !trip.on && ears.act !== 'grab' && (s.q > 0 || P.distanceTo(w) < .05)) { if (bag.on && bag.q < 1) bag.q = calm ? 1 : Math.min(1, bag.q + dt / 1.25); else s.q = calm ? 1 : Math.min(1, s.q + dt / 1.1); }
   if (s.q > 0) { const z = -ROLL * (down() - up()), y = MODES.work.yaw; P.copy(spot('work', Math.sin(y) * z, Math.cos(y) * z)); }
   if (s.q < 1) { const m = office.mug, k = Math.min(1, dt * 12); m.position.lerp(HOME, k); m.rotation.x *= 1 - k; }
   const z = calm ? 0 : -ROLL * (s.q > 0 ? 1 - up() : smooth(.88, .46, P.distanceTo(w))); office.chair.position.z += (z - office.chair.position.z) * (s.q > 0 ? 1 : Math.min(1, dt * 22)); }
@@ -523,7 +532,7 @@ function step(t, dt) {
   const c = MODES[mode]; let f = { sy: 0, up: .16, ...c }; if (phone) { const free = short * (mode === 'top' ? .66 : zone === 'sport' ? .64 : .47), m = mode === 'work' && seat.q < .3 ? UPRIGHT : { ...(c.up && { up: c.up }), ...c.m }; f = { sx: 0, h: .93, up: .16, ...m, d: m.tall * .92 * H / (free - 60) / .4617, sy: (H / 2 - (50 + free) / 2) / H, line: free }; } else if (dock.h) { const up = dock.h + (mode === 'work' ? 44 : 0); f.sy += up / 2 / H; f.d *= H / (H - up); } // keep my feet above the player
   let p; strike = Math.max(0, strike - dt); if (strike && !wasStrike) pz = (pz + 1) % POSES.length; wasStrike = !!strike;
   if (mode === 'top' && !phone && Rb.worn.extras.has('santa')) { f.d *= 1.05; f.h += .055; } // room for the hat
-  settleIn(dt); if (seat.q > 0 && seat.q < 1) p = perch(t); else if (trip.on) { p = walk(dt); if (sb.run && mode === 'pitch') Object.assign(p, { nx: .3, Lz: .3, Rz: .3, wx: .13, hy: p.hy - .02 }); } if (arriving) veil();
+  settleIn(dt); if (bag.q > 0 && !seat.q) p = unpack(); else if (seat.q > 0 && seat.q < 1) p = perch(t); else if (trip.on) { p = walk(dt); if (sb.run && mode === 'pitch') Object.assign(p, { nx: .3, Lz: .3, Rz: .3, wx: .13, hy: p.hy - .02 }); } if (arriving) veil();
   if (mode === 'work' && (trip.on || seat.q < .3) && !calm) { f.h = Math.max(f.h, 1.02); f.d *= 1.16; } // stay wide until I sit down
   const near = y => y + Math.round((spin - y) / (2 * PI)) * 2 * PI, sp = Math.hypot(trip.v.x, trip.v.z), face = trip.on && trip.u < .82 && sp > .2; if (mode !== 'top' && mode !== 'fit') spinT = Math.round(spinT / (2 * PI)) * 2 * PI; const yaw = face ? near(Math.atan2(trip.v.x, trip.v.z)) : seat.q > 0 ? near(MODES.work.yaw) : trip.on ? near(facing(c)) : spinT + facing(c); spin += (yaw - spin) * (1 - Math.exp(-(trip.on ? 11 : 7) * dt)); Rb.root.rotation.y = spin; Rb.root.updateMatrixWorld(true);
   const k = 1 - Math.exp(-4.5 * dt), k2 = trip.on && !phone ? 1 - Math.exp(-2.6 * dt) : k; view.sy -= view.lift; for (const n of ['sx', 'sy', 'd', 'h', 'up']) view[n] += (f[n] - view[n]) * k2; view.lift = 0; C.x += (c.x - C.x) * (1 - Math.exp(-4 * dt)); const lag = phone ? clamp(view.d * .231 * cam.aspect - .42, .1, .7) : .7; C.x = clamp(C.x, P.x - lag, P.x + (view.sx < -.1 ? Math.min(.25, lag) : lag)); // on a phone, keep all of me in the picture if (Math.abs(c.x - C.x) < .001) C.x = c.x;
@@ -544,6 +553,6 @@ stow(); songs(); rack(); size(); enter('top'); document.fonts?.ready.then(() => 
 /* real songs: only when the server has them, otherwise the samples stay */
 function useSongs(l, a) { Au.stop(); ears.next = null; cur = null; list = top5 = l; Au = a; say(a === Mv ? '' : NOTE); shut(); body.classList.toggle('real', real()); cover(); songs(); }
 window.Sp?.load().then(l => { if (!l) return; Sp.onchange = () => { if (!real()) return; if (!ears.next) cur = Sp.song; songs(); }; Sp.onended = s => { if (real()) onward(s); }; useSongs(l, Sp); Sp.mount($('sp1')).catch(() => useSongs([...Mv.SONGS], Mv)); });
-window.__t = { r, step, set strike(i) { pz = i - 1; wasStrike = false; strike = 9; }, POSES, soccer: () => ball.getWorldPosition(V()), ballPos: () => bb.getWorldPosition(V()), set combo(c) { combo = c; }, set skill(k) { sb.q = [...SKILL[k]]; sb.b = null; sb.again = false; sb.n0 = 0; }, set scene(k) { lounge = [k]; gy.sc = null; }, SKILL, drive, roam, feet, get trip() { return trip; }, cam, view, render: draw, draw, pace, ahead, glideTo, stops, get speed() { return speed; }, get mode() { return mode; }, queue, Mv, sb, hp, gy, chat, ears, cans, rota, seat, office, detour, spot, P, use, touchBall, aimShot, letFly, turn, state: () => ({ made, taken, lbs, slide, cur: cur?.t, on: Au.on, worn: { ...Rb.worn, extras: [...Rb.worn.extras] } }) };
+window.__t = { r, step, set strike(i) { pz = i - 1; wasStrike = false; strike = 9; }, POSES, soccer: () => ball.getWorldPosition(V()), ballPos: () => bb.getWorldPosition(V()), set combo(c) { combo = c; }, set skill(k) { sb.q = [...SKILL[k]]; sb.b = null; sb.again = false; sb.n0 = 0; }, set scene(k) { lounge = [k]; gy.sc = null; }, SKILL, drive, roam, feet, get trip() { return trip; }, cam, view, render: draw, draw, pace, ahead, glideTo, stops, get speed() { return speed; }, get mode() { return mode; }, queue, Mv, sb, hp, gy, chat, ears, cans, rota, seat, bag, office, detour, spot, P, use, touchBall, aimShot, letFly, turn, state: () => ({ made, taken, lbs, slide, cur: cur?.t, on: Au.on, worn: { ...Rb.worn, extras: [...Rb.worn.extras] } }) };
 if (ask.has('stats')) { const s = document.createElement('script'); s.src = 'stats.js'; document.head.append(s); } // a hidden read-out for testing on real devices
 }
