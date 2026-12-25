@@ -82,6 +82,7 @@ const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
     vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? legShape.x : legShape.y );
     if ( u * u < 1.0 && h < 1.2 ) { float m = sqrt( 1.0 - u * u ), f = .2 * ( 1.0 - smoothstep( -.35, -.05, h ) );
       float d = position.z > 0.0 ? max( 0.0, ( legShape.z + ${f1(LEG.grow)} * h ) * m - f - q.z ) * .8 * low : - min( .1, max( 0.0, q.z - f + legShape.w * m ) * .8 * low * smoothstep( -.1, .05, h ) );
+      d -= sign( d ) * min( abs( d ), .006 ) * smoothstep( .1, .5, - normal.z * sign( position.z ) ); // the turned-in side of a hem stays behind the outside
       q.z += d; q.y -= max( d, 0.0 ) * .7; transformed = ( legOn[ k ] * vec4( q, 1.0 ) ).xyz; }
   }
 #endif`;
@@ -148,6 +149,6 @@ function shoe(id, opts = {}) {
 }
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
 // True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
-const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && o.material.userData.pics.every(t => t.userData.ready);
+const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && (!o.userData.tuck || o.userData.tuck.userData.ready) && o.material.userData.pics.every(t => t.userData.ready);
 Object.assign(WEAR, { legs, lap, settled, garment, shoe, fabric, whenReady, weave });
 }

@@ -10,6 +10,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 from cloth import poses, body
 from look import normals, raster
+from shirt import TUCK
 
 OUT = Path(__file__).resolve().parents[2] / 'standin' / 'wear'
 smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(v) - a) / (b - a), 0, 1))
@@ -252,6 +253,13 @@ def main(id, src, kind, **meta):
         X = X * (1 - f * [1, 0, 1])
     W = relax_weights(weights_pants(G, X, m, idx) if kind == 'pants' else over_pants(weights_top(G, X, m, idx), G, X, m, idx), T)
     off, size = pack(uv, piece)
+    if id == 'shirttuck':  # wears the pictures painted for the free hanging one, so it uses the same sheet
+        L = json.load(open('/tmp/g/shirt.layout.json'))
+        assert L['names'] == names
+        off, size = np.array(L['off']), L['size']
+        e = X[mp[(piece == names.index('front')) & (abs(uv[:, 1] - TUCK) < 1e-4) & (uv[:, 0] > .017) & (uv[:, 0] < .166)]]
+        t = smooth(.11, .025, cKDTree(e).query(X)[0])[:, None]  # cloth held by the waistband goes where the hips go
+        W = W * (1 - t) + t * (np.arange(W.shape[1]) == idx['hips'])
     st = (uv + off[piece]) / size
     # page vertices are pattern vertices: seams share position, normal and weights but not uv
     P, NN, AO, WW = X[mp], N[mp], ao[mp], W[mp]

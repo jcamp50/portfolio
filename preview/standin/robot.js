@@ -278,7 +278,7 @@ const ITEMS = {
     { id: 'hoodie', name: 'Zip hoodie', collar: true, wear: 'hoodie', make: w => fabric({ map: w + '.webp', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: w, top: true }) },
     { id: 'crop', name: 'Cropped hoodie', crop: true, collar: true, wear: 'crop', make: w => fabric({ map: w + '.webp', hold: '#a03a36', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#e0a090', wear: w, top: true }) },
     { id: 'moto', name: 'Leather jacket', crop: true, collar: true, wear: 'moto', make: w => fabric({ map: w + '.webp', hold: '#3a2a1e', seams: w + '_n.webp', kind: 'leather', repeat: .05, depth: .5, rough: .37, sheen: 0, spec: .9, wear: w, top: true }) },
-    { id: 'shirt', name: 'Oxford shirt', short: true, open: true, collar: true, wear: 'shirt', make: w => fabric({ map: w + '.webp', hold: '#f8f8f7', seams: w + '_n.webp', kind: 'oxford', repeat: .02, depth: .55, thread: .22, mix: 'slub', mixed: .3, rough: .88, sheen: .15, wear: w, top: true }) },
+    { id: 'shirt', name: 'Oxford shirt', short: true, open: true, collar: true, wear: 'shirt', tuck: 'shirttuck', make: w => fabric({ map: w + '.webp', hold: '#f8f8f7', seams: w + '_n.webp', kind: 'oxford', repeat: .02, depth: .55, thread: .22, mix: 'slub', mixed: .3, rough: .88, sheen: .15, wear: w, top: true }) },
     { id: 'bayern', name: 'Football jersey', short: true, wear: 'bayern', make: w => fabric({ map: w + '.webp', hold: '#c40e20', seams: w + '_n.webp', kind: 'pique', repeat: .026, depth: .5, thread: .42, print: .85, rough: .52, sheen: .3, tint: '#ff9a9a', spec: .55, wear: w, top: true }) },
     { id: 'tank', name: 'Basketball jersey', short: true, open: true, wear: 'tank', make: w => fabric({ map: w + '.webp', hold: '#0c7644', seams: w + '_n.webp', kind: 'slots', repeat: .044, depth: .7, thread: .75, print: .95, rough: .58, sheen: .25, tint: '#9adfb8', spec: .5, wear: w, top: true }) },
     { id: 'run', name: 'Training T', short: true, wear: 'run', make: w => fabric({ map: w + '.webp', hold: '#9e9fa3', seams: w + '_n.webp', kind: 'knit', repeat: .016, depth: .3, thread: .2, mix: 'heather', mixed: .55, mixRep: .1, rough: .72, sheen: .3, spec: .4, wear: w, top: true }) }
@@ -326,7 +326,7 @@ const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set
 function build(cat, id) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear, key = cat + id; if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; Rb.scene.add(o[0]); }
+  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; if (it.tuck) o[0].userData.tuck = garment(it.tuck); Rb.scene.add(o[0]); }
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
@@ -335,8 +335,9 @@ function wear(cat, id) {
   const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), show = (k, v) => bare[k].forEach(o => o.visible = v);
   show('arms', !top || !!top.short); show('torso', !top || !!top.open); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes); show('ankles', !!worn.shoes);
   for (const o of bare.legs) o.geometry.setDrawRange(pants?.short ? o.userData.hip : 0, Infinity);
+  if (top?.tuck) build('tops', top.id)[0].geometry = garment(pants ? top.tuck : top.wear); // half tucked, when there is a waistband to tuck it into
   if (cat === 'tops') Object.assign(girth, !top ? { x: .155, f: .115, b: .105 } : top.short ? { x: .19, f: .15, b: .135 } : { x: .2, f: .165, b: .15 }); // half my width, front and back
-  if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, drape) : drape();
+  if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, drape) : drape(); else if (top?.tuck) drape();
 }
 
 /* ---------- inverse kinematics ---------- */
