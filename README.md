@@ -42,6 +42,19 @@ To connect it (needs Spotify Premium):
 
 Spotify ends each sign-in after six months. When that happens `/api/songs` answers `{"error":"expired"}`: repeat steps 3 and 4.
 
+## Fit photos by email
+
+"Send photo" in the closet posts to `/api/fit`, which emails the photo with the visitor's name, note and outfit through [Resend](https://resend.com). Each visitor can send three a day. Resend's free plan stops at 100 emails a day in total.
+
+It needs two variables, in `.env.local` and in the Vercel project:
+
+```
+RESEND_API_KEY=...
+TO_EMAIL=...
+```
+
+`TO_EMAIL` gets the photos and must be the address of the Resend account, because the emails come from Resend's shared `onboarding@resend.dev`. To use another inbox or your own sender, verify a domain in Resend and change `FROM` in `lib/fit-api.mjs`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

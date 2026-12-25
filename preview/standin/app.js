@@ -152,7 +152,10 @@ function shoot() { const pr = r.getPixelRatio(), g = PIC.getContext('2d'); r.set
   set.visible = true; r.setPixelRatio(pr); size(); picURL = PIC.toDataURL('image/jpeg', .9); $('pic').src = picURL; $('wearing').textContent = 'Wearing: ' + L.join('. ') + '.'; $('sr').textContent = ''; if (!calm) $('flash').animate([{ opacity: 1 }, { opacity: 0 }], 420); $('shot').showModal(); }
 const wearing = () => [...['tops', 'pants', 'shoes'].map(c => Rb.ITEMS[c].find(i => i.id === Rb.worn[c])?.name).filter(Boolean), ...Rb.ITEMS.extras.filter(i => Rb.worn.extras.has(i.id)).map(i => i.name)];
 $('shx').onclick = () => $('shot').close(); $('shot').onclick = e => { if (e.target === $('shot')) $('shot').close(); };
-$('send').onsubmit = e => { e.preventDefault(); $('sr').textContent = `Thanks, ${$('sn').value.trim()}. Email isn't hooked up yet, so I haven't seen it.`; $('send').reset(); };
+$('send').onsubmit = async e => { e.preventDefault(); const b = $('send').querySelector('.btn'), name = $('sn').value.trim(), say = t => { $('sr').textContent = t; }; if (!name || b.disabled) { if (!name) say('Who do I thank? Add your name.'); return; }
+  b.disabled = true; b.textContent = 'Sending'; say(''); const shot = picURL; let a = {}; try { a = await (await fetch('/api/fit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photo: shot.split(',')[1], name, note: $('st').value, wearing: wearing() }) })).json(); } catch { }
+  b.disabled = false; b.textContent = 'Send photo'; if (a.result === 'sent') $('send').reset(); if (shot !== picURL) return; // closed and took another one meanwhile
+  say(a.result === 'sent' ? `Got it, ${name}. It's in my inbox.` : a.result === 'limit' ? "That's plenty of fits for today. Come back tomorrow." : a.error === 'not_connected' ? "Email isn't hooked up yet, so I haven't seen it." : "That didn't send. Give it another try in a minute."); };
 window.claude?.use?.('downloads').then(d => { if (!d) return; $('save').hidden = false; $('save').onclick = async () => { try { const b = await new Promise(q => PIC.toBlob(q, 'image/jpeg', .92)); await d.save({ filename: 'jordan-o1-fit.jpg', data: b }); } catch { $('sr').textContent = 'The photo was not saved.'; } }; }).catch(() => { });
 
 /* ---------- sound ---------- */
