@@ -237,7 +237,7 @@ def main(id, src, kind, **meta):
     X, T, uv, tri, mp, piece = (d[k] for k in ('X', 'T', 'uv', 'tri', 'map', 'piece'))
     bones, fr = poses()
     m, idx = fr[-1], {b: i for i, b in enumerate(bones)}
-    if id in ('fairfax',):  # long enough to rest on the shoes
+    if id in ('fairfax', 'track'):  # long enough to rest on the shoes
         X = clear_shoes(X, T, m, [str(s) for s in d['names']], piece, mp)
     N = normals(X, T)
     A, S, c = body(m, legs=-.02 if kind == 'pants' else 0)

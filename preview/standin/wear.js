@@ -16,6 +16,10 @@ const FABRIC = {
   fleece: h => { grain(2, .7, h); grain(4, .8, h); grain(16, .5, h); return h; },
   // jersey cloth with rows of small holes
   mesh: h => { each(h, (x, y) => { const r = Math.floor(y / 16) % 2 * 8, d = Math.hypot((x + r) % 16 - 8, (y % 16 - 8) * .8); return d < 4 ? -1.6 * (1 - d / 4) : 0; }); return grain(4, .25, h); },
+  // football shirt: fine upright ribs, broken by a tuck stitch every few rows
+  pique: h => { each(h, (x, y) => { const c = Math.floor(x / 8), t = (y + c % 2 * 8) % 16; return Math.sin((x % 8 + .5) / 8 * Math.PI) * 1.1 - (t < 4 ? .8 * Math.sin((t + .5) / 4 * Math.PI) : 0); }); return grain(4, .3, h); },
+  // basketball mesh: staggered slots between rounded ridges
+  slots: h => { each(h, (x, y) => { const r = Math.floor(y / 16) % 2 * 8, u = ((x + r) % 16 - 8) / 2.6, v = (y % 16 - 8) / 5.2, d = Math.hypot(u, v); return (d < 1 ? -2.6 * (1 - d * d) : 0) + .35 * Math.cos((x + r) / 16 * Math.PI * 2) + .12 * Math.sin((x * 2 + y) / 8 * Math.PI * 2); }); return grain(4, .2, h); },
   // two threads over, two under
   oxford: h => { each(h, (x, y) => { const a = (x >> 3) + (y >> 3) & 1; return a ? Math.sin((x % 8 + .5) / 8 * Math.PI) * .9 : Math.sin((y % 8 + .5) / 8 * Math.PI) * .7; }); return grain(4, .4, h); },
   // fine weave with a raised grid
@@ -24,11 +28,25 @@ const FABRIC = {
   leather: h => { const n = 26, P = Array.from({ length: n * n }, (_, i) => [(i % n + rnd()) * N / n, (Math.floor(i / n) + rnd()) * N / n]), s = N / n; each(h, (x, y) => { let a = 1e9, b = 1e9; const I = Math.floor(x / s), J = Math.floor(y / s); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = I + i, v = J + j, q = P[(v + n) % n * n + (u + n) % n], X = q[0] + Math.floor(u / n) * N, Y = q[1] + Math.floor(v / n) * N, d = Math.hypot(x - X, y - Y); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return Math.min(1, (b - a) / 4) * 1.6; }); return grain(16, .8, h); }
 };
 const made = {};
+function repeating(d, n) { const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; }
+// slope in rgb, height in alpha (half is the average), so threads can be lit and shaded from one picture
 function weave(kind) {
   if (made[kind]) return made[kind];
-  const h = FABRIC[kind](tile()), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), d = g.createImageData(N, N), at = (x, y) => h[(y + N) % N * N + (x + N) % N];
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = at(x - 1, y) - at(x + 1, y), b = at(x, y + 1) - at(x, y - 1), l = Math.hypot(a, b, 1), i = (y * N + x) * 4; d.data[i] = (a / l * .5 + .5) * 255; d.data[i + 1] = (b / l * .5 + .5) * 255; d.data[i + 2] = (1 / l * .5 + .5) * 255; d.data[i + 3] = 255; }
-  g.putImageData(d, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return made[kind] = t;
+  const h = FABRIC[kind](tile()), d = new Uint8Array(N * N * 4), at = (x, y) => h[(y + N) % N * N + (x + N) % N]; let m = 0, v = 0; for (const a of h) m += a / h.length; for (const a of h) v += (a - m) ** 2 / h.length; v = 5 * Math.sqrt(v);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = at(x - 1, y) - at(x + 1, y), b = at(x, y + 1) - at(x, y - 1), l = Math.hypot(a, b, 1), i = ((N - 1 - y) * N + x) * 4; d[i] = (a / l * .5 + .5) * 255; d[i + 1] = (b / l * .5 + .5) * 255; d[i + 2] = (1 / l * .5 + .5) * 255; d[i + 3] = Math.min(255, Math.max(0, ((at(x, y) - m) / v + .5) * 255)); }
+  return made[kind] = repeating(d, N);
+}
+// Yarn that is not all one colour. One wider picture per kind, grey: half leaves the dye as it is.
+const YARN = {
+  // heather: short light and dark fibres, spun together and knitted in
+  heather: (g, S) => { for (let i = 0; i < 15000; i++) { const x = rnd() * S, y = rnd() * S, l = 5 + rnd() * 17, a = (rnd() - .5) * 1.1, c = rnd() < .5 ? 0 : 255; g.strokeStyle = `rgba(${c},${c},${c},${.1 + rnd() * .3})`; g.lineWidth = .8 + rnd() * 1.1; for (const [u, v] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.moveTo(x + u, y + v); g.lineTo(x + u + Math.sin(a) * l, y + v + Math.cos(a) * l); g.stroke(); } } },
+  // woven cotton: some threads thicker or paler than the next, both ways
+  slub: (g, S) => { for (let i = 0; i < 1500; i++) { const x = Math.round(rnd() * S), y = Math.round(rnd() * S), l = 20 + rnd() ** 2 * 190, across = rnd() < .62, c = rnd() < .5 ? 0 : 255; g.fillStyle = `rgba(${c},${c},${c},${.05 + rnd() * .16})`; const w = rnd() < .85 ? 1 : 2; for (const o of [0, -S]) across ? g.fillRect(x + o, y, l, w) : g.fillRect(x, y + o, w, l); } }
+};
+function yarn(kind) {
+  if (made['yarn' + kind]) return made['yarn' + kind]; if (!kind) return made.yarn = repeating(new Uint8Array([128, 128, 128, 255]), 1);
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#808080'; g.fillRect(0, 0, S, S); YARN[kind](g, S);
+  const d = new Uint8Array(g.getImageData(0, 0, S, S).data.buffer); let m = 0; for (let i = 0; i < d.length; i += 4) m += d[i] / S / S; for (let i = 0; i < d.length; i += 4) d[i] = Math.min(255, Math.max(0, d[i] + 128 - m)); return made['yarn' + kind] = repeating(d, S);
 }
 
 /* ---------- material ---------- */
@@ -66,24 +84,28 @@ const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
   }
 #endif`;
 // weave size is in metres per repeat; the garment file knows how many metres its pattern sheet covers
-function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4, top }) {
+function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repeat = .02, depth = .5, rough = .9, sheen = .4, tint = '#ffffff', spec = .35, wear, inside = .4, top, thread = 0, mix = '', mixed = 0, mixRep = .09, print = 0, tile }) {
   const late = !WEAR[wear]?.n;
   const m = new T.MeshPhysicalMaterial({ color, map: map ? pic(map, true, hold, late) : null, normalMap: seams ? pic(seams, false, '#8080ff', late) : flat, roughness: rough, sheen, sheenRoughness: .55, sheenColor: new T.Color(tint), specularIntensity: spec, side: T.DoubleSide });
-  const u = { weaveMap: { value: weave(kind) }, weaveRep: { value: 50 }, weaveDepth: { value: depth }, inside: { value: inside } };
+  const u = { weaveMap: { value: weave(kind) }, weaveRep: { value: 50 }, weaveDepth: { value: depth }, inside: { value: inside }, yarnMap: { value: yarn(mix) }, yarnRep: { value: 10 }, yarnLook: { value: new T.Vector3(thread, mixed, print) } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float ao; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = ao;');
     if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.uniforms.armBones = legs.arms; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape, armBones;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
-    s.fragmentShader = 'uniform sampler2D weaveMap; uniform float weaveRep, weaveDepth, inside; varying float vShade;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform sampler2D weaveMap, yarnMap; uniform float weaveRep, weaveDepth, inside, yarnRep; uniform vec3 yarnLook; varying float vShade;\n' + s.fragmentShader
+      // threads catch the dye unevenly and shade each other; a print lies flat on top and hides them
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec4 threads = texture2D( weaveMap, vNormalMapUv * weaveRep ); float bare = 1.0 - yarnLook.z * smoothstep( .4, .6, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) );
+        diffuseColor.rgb *= max( 0.0, 1.0 + bare * ( ( threads.a - .5 ) * 2.0 * yarnLook.x + ( texture2D( yarnMap, vNormalMapUv * yarnRep ).r - .5 ) * 2.0 * yarnLook.y ) );`)
       // Judge inside from outside by the smooth normal: single triangles turning away at the outline would flicker dark.
       .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'dot( vNormal, vViewPosition ) > - .25 * length( vViewPosition ) ? 1.0 : - 1.0'))
       .replace('#include <normal_fragment_maps>', `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
-        mapN.xy = mapN.xy * normalScale + ( texture2D( weaveMap, vNormalMapUv * weaveRep ).xy * 2.0 - 1.0 ) * weaveDepth;
+        mapN.xy = mapN.xy * normalScale + ( threads.xy * 2.0 - 1.0 ) * weaveDepth * bare;
         normal = normalize( tbn * mapN );`)
       .replace('#include <aomap_fragment>', `float shade = vShade * ( faceDirection > 0.0 ? 1.0 : inside );
         reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix( 1.0, shade, .45 );`);
   };
-  if (wear) whenReady(wear, () => { u.weaveRep.value = WEAR[wear].size / repeat; });
+  if (wear) whenReady(wear, () => { u.weaveRep.value = WEAR[wear].size / repeat; u.yarnRep.value = WEAR[wear].size / mixRep; }); else { u.weaveRep.value = (tile || 1) / repeat; u.yarnRep.value = (tile || 1) / mixRep; if (seams) m.normalMap.wrapS = m.normalMap.wrapT = T.RepeatWrapping; } // tile: metres covered by one repeat of the picture
   m.userData.pics = [m.map, seams && m.normalMap].filter(Boolean);
   m.customProgramCacheKey = () => top ? 'fabric top' : 'fabric';
   return m;

@@ -1,5 +1,5 @@
-/* Things worn over the clothes that are built here rather than draped: the santa hat and the backpack. */
-window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, armBones }) => {
+/* Things worn over the clothes that are built here rather than draped: santa hat, backpack, chain, shades and watch. */
+window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, skin, collar, after, armBones }) => {
 const T = THREE, PI = Math.PI;
 // a grid of points becomes a smooth surface; loop: the columns meet
 function sheet(rows, cols, at, { loop, flip, uv = (u, v) => [u, v] } = {}) {
@@ -8,6 +8,7 @@ function sheet(rows, cols, at, { loop, flip, uv = (u, v) => [u, v] } = {}) {
   if (loop) { const N = g.attributes.normal; for (let i = 0; i <= rows; i++) { const a = i * (cols + 1), b = a + cols, v = V(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize(); N.setXYZ(a, ...v); N.setXYZ(b, ...v); } } return g;
 }
 function merge(list) { const o = new T.BufferGeometry(), n = list.reduce((s, g) => s + g.attributes.position.count, 0), I = []; for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2]]) { const a = new Float32Array(n * c); let q = 0; for (const g of list) { a.set(g.attributes[k].array, q); q += g.attributes[k].array.length; } o.setAttribute(k, new T.BufferAttribute(a, c)); } let q = 0; for (const g of list) { const ix = g.index; for (let i = 0; i < (ix ? ix.count : g.attributes.position.count); i++) I.push(q + (ix ? ix.getX(i) : i)); q += g.attributes.position.count; } o.setIndex(I); return o; }
+const shaded = g => g.setAttribute('ao', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); // fabric() wants to know how much light reaches each point: here, all of it
 const tube = (pts, r, n = pts.length * 5, k = 7, closed = false) => new T.TubeGeometry(new T.CatmullRomCurve3(pts, closed, 'centripetal'), n, r, k, closed);
 
 /* ---------- fur: the same surface drawn a dozen times, each a little further out and with fewer hairs left ---------- */
@@ -38,23 +39,24 @@ function santa() {
 /* ---------- backpack ---------- */
 function backpack() {
   const g = new T.Group(), bag = new T.Group(), SHOULDER = .235; g.add(bag); // bag space: 0 is the middle of the top edge against my back, -z is away from me
-  const nylon = cloth('#19191d', { weave: 'twill', rep: [30, 40], rough: .58, bump: .35, sheen: .25 }), soft = cloth('#17171a', { rep: [18, 24], rough: .85, bump: .8, sheen: .3 }), plain = new T.MeshStandardMaterial({ color: '#0d0d0f', roughness: .55 }), hard = new T.MeshStandardMaterial({ color: '#26262a', roughness: .38 });
-  for (const m of [nylon, soft]) m.side = T.DoubleSide;
+  const TILE = .3, fabric = window.WEAR.fabric, nylon = fabric({ color: '#1b1b20', seams: 'nylon_n.webp', tile: TILE, kind: 'ripstop', repeat: .026, depth: .5, thread: .55, rough: .6, sheen: .35, tint: '#5c5c62', spec: .5, inside: 1 }), soft = fabric({ color: '#2b2b2f', tile: TILE, kind: 'mesh', repeat: .034, depth: .9, thread: .7, rough: .8, sheen: .6, tint: '#55555e', inside: 1 }), plain = new T.MeshStandardMaterial({ color: '#0d0d0f', roughness: .55 }), hard = new T.MeshStandardMaterial({ color: '#26262a', roughness: .38 });
   // half width and depth by height
   const OUT = [[0, .06, .05], [-.008, .083, .068], [-.03, .108, .086], [-.062, .127, .098], [-.115, .137, .108], [-.2, .144, .119], [-.28, .148, .126], [-.36, .146, .126], [-.44, .139, .12], [-.474, .13, .112], [-.488, .115, .1], [-.492, .09, .08]];
   const prof = y => { let i = 0; while (i < OUT.length - 2 && OUT[i + 1][0] > y) i++; const [a, b] = [OUT[i], OUT[i + 1]], t = clamp((a[0] - y) / (a[0] - b[0])); return [mix(a[1], b[1], t), mix(a[2], b[2], t)]; }, E = .62;
-  const surf = (a, y, off = 0) => { const [w, d] = prof(y), s = Math.sin(a), c = Math.cos(a), hd = d / 2; return V(Math.sign(s) * Math.abs(s) ** E * (w + off), y, -hd * 1.04 - Math.sign(c) * Math.abs(c) ** E * (hd + off) - (y < -.06 ? .012 * Math.max(0, c) : 0)); }; // a = 0 looks away from my back
+  const surf = (a, y, off = 0) => { const [w, d] = prof(y), s = Math.sin(a), c = Math.cos(a), hd = d / 2; return V(Math.sign(s) * Math.abs(s) ** E * (w + off), y, -hd * 1.04 - Math.sign(c) * Math.abs(c) ** E * (hd + off) - .012 * smooth(.04, .085, -y) * Math.max(0, c)); }; // a = 0 looks away from my back
   const aOf = (x, y) => Math.sign(x) * Math.asin(clamp(Math.abs(x) / prof(y)[0], 0, .999) ** (1 / E));
+  // cloth is laid on in metres: round the bag, and down it
+  const round = [0]; for (let i = 1; i <= 128; i++) round.push(round[i - 1] + surf(i / 128 * PI, -.25).distanceTo(surf((i - 1) / 128 * PI, -.25))); const lay = (a, y) => { const f = Math.min(127.99, Math.abs(a) / PI * 128), i = f | 0; return [Math.sign(a) * mix(round[i], round[i + 1], f - i) / TILE, y / TILE]; }, flatUV = (x, z) => [x / TILE, z / TILE];
   const crumple = (p, k) => (noise(p.x * 22 + 3, p.y * 26, p.z * 22) - .5) * k + (noise(p.x * 55, p.y * 60 + 7, p.z * 55) - .5) * k * .4;
   const parts = { nylon: [], soft: [], plain: [], hard: [] };
-  parts.nylon.push(sheet(44, 56, (u, v) => { const y = -.492 * (v < .12 ? (v / .12) ** 2 * .06 : .06 + (v - .12) / .88 * .94), a = u * PI * 2 - PI, p = surf(a, y); return surf(a, y, crumple(p, .006) * (Math.cos(a) < -.5 ? .2 : 1)); }, { loop: true, flip: true }));
-  parts.nylon.push(sheet(1, 40, (u, v) => { const p = surf(u * PI * 2, 0); return p.lerp(V(0, .004, -.026), v); }, { flip: false }), sheet(1, 40, (u, v) => surf(u * PI * 2, -.492).lerp(V(0, -.492, -.05), v), { flip: true }));
+  parts.nylon.push(sheet(44, 56, (u, v) => { const y = -.492 * (v < .12 ? (v / .12) ** 2 * .06 : .06 + (v - .12) / .88 * .94), a = u * PI * 2 - PI, p = surf(a, y); return surf(a, y, crumple(p, .006) * (Math.cos(a) < -.5 ? .2 : 1)); }, { loop: true, flip: true, uv: (u, v) => lay(u * PI * 2 - PI, -.492 * v) }));
+  parts.nylon.push(sheet(1, 40, (u, v) => { const p = surf(u * PI * 2, 0); return p.lerp(V(0, .004, -.026), v); }, { flip: false, uv: (u, v) => flatUV(Math.sin(u * PI * 2) * .06 * (1 - v), Math.cos(u * PI * 2) * .025 * (1 - v)) }), sheet(1, 40, (u, v) => surf(u * PI * 2, -.492).lerp(V(0, -.492, -.05), v), { flip: true, uv: (u, v) => flatUV(Math.sin(u * PI * 2) * .09 * (1 - v), Math.cos(u * PI * 2) * .04 * (1 - v)) }));
   // panels sewn on top: a patch of the surface lifted a little, its edges tucked back in
-  const panel = (a0, a1, top, bot, off, k, n = [24, 32]) => sheet(...n, (u, v) => { const e = Math.min(u, 1 - u) * (n[1]) / 1.2, f = Math.min(v, 1 - v) * n[0] / 1.2, h = Math.min(1, e, f), a = mix(a0, a1, u), y = mix(top(u), bot(u), v), p = surf(a, y); return surf(a, y, mix(-.002, off + crumple(p, k), Math.sqrt(h))); }, { flip: true });
+  const panel = (a0, a1, top, bot, off, k, n = [24, 32]) => sheet(...n, (u, v) => { const e = Math.min(u, 1 - u) * (n[1]) / 1.2, f = Math.min(v, 1 - v) * n[0] / 1.2, h = Math.min(1, e, f), a = mix(a0, a1, u), y = mix(top(u), bot(u), v), p = surf(a, y); return surf(a, y, mix(-.002, off + crumple(p, k), Math.sqrt(h))); }, { flip: true, uv: (u, v) => lay(mix(a0, a1, u), mix(top(u), bot(u), v)) });
   const yoke = u => -.121 - .022 * (2 * u - 1) ** 2;
   parts.nylon.push(panel(-1.22, 1.22, u => -.004 - .012 * (2 * u - 1) ** 2, yoke, .0055, .003), panel(-1.08, 1.08, u => yoke(u) + .012, () => -.452, .004, .011, [32, 32]));
   for (const s of [1, -1]) parts.soft.push(panel(s > 0 ? 1.0 : -2.15, s > 0 ? 2.15 : -1.0, u => -.235 - .07 * (s > 0 ? 1 - u : u), () => -.462, .0045, .007, [20, 24]));
-  parts.soft.push(panel(-1.3, 1.3, () => -.446, () => -.486, .0055, .002, [8, 40]), sheet(20, 12, (u, v) => { const x = mix(-.092, .092, u), y = mix(-.03, -.45, v); return V(x, y, .004 + .005 * Math.sin(v * PI * 5) ** 2 * (1 - (2 * u - 1) ** 4) + .002); }, { flip: true })); // padded back
+  parts.soft.push(panel(-1.3, 1.3, () => -.446, () => -.486, .0055, .002, [8, 40]), sheet(20, 12, (u, v) => { const x = mix(-.092, .092, u), y = mix(-.03, -.45, v); return V(x, y, .004 + .005 * Math.sin(v * PI * 5) ** 2 * (1 - (2 * u - 1) ** 4) + .002); }, { flip: true, uv: (u, v) => flatUV(u * .184, v * .42) })); // padded back
   // zips over the top, with their pulls
   for (const [a, y0] of [[1.72, -.33], [1.36, -.2]]) { const P = []; for (let i = 0; i <= 14; i++) P.push(surf(-a, mix(y0, -.012, i / 14), .002)); for (let i = 1; i < 8; i++) P.push(surf(mix(-a, a, i / 8), -.006, .001).setY(.0035)); for (let i = 14; i >= 0; i--) P.push(surf(a, mix(y0, -.012, i / 14), .002)); parts.plain.push(tube(P, .0032, 150, 6)); for (const [k, q] of [[1, -.075], [1, -.1]]) { const p = surf(a * k, q, .006); parts.plain.push(tube([p, p.clone().add(V(.006, -.012, 0)), p.clone().add(V(.009, -.03, .002)), p.clone().add(V(.006, -.044, .001)), p.clone().add(V(.001, -.03, -.002)), p.clone().add(V(.001, -.01, -.001))], .0017, 26, 5)); parts.hard.push(new T.BoxGeometry(.005, .012, .004).translate(p.x + .002, p.y - .002, p.z)); } }
   // bungee cord, traced from the product photo in its own pixels
@@ -64,16 +66,16 @@ function backpack() {
   for (const y of [421, 537, 668]) { const p = px(303, y, .0115); parts.hard.push(new T.BoxGeometry(.022, .009, .005).translate(p.x, p.y, p.z)); }
   { const p = px(303, 750, .01), q = (x, y, z) => p.clone().add(V(x, y, z)); parts.plain.push(tube([px(290, 677), px(300, 715, .01), p, q(.006, -.018, -.004), q(0, -.034, -.004), q(-.006, -.018, -.004), p], .0019, 40, 5)); }
   parts.soft.push(tube([V(-.062, -.012, -.03), V(-.05, .016, -.032), V(-.026, .034, -.034), V(0, .039, -.034), V(.026, .034, -.034), V(.05, .016, -.032), V(.062, -.012, -.03)], .0072, 40, 9)); // handle
-  const M = { nylon, soft, plain, hard }; for (const k in parts) { const o = mesh(merge(parts[k]), M[k]); o.castShadow = k === 'nylon'; bag.add(o); }
+  const M = { nylon, soft, plain, hard }; for (const k in parts) { const o = mesh(shaded(merge(parts[k])), M[k]); o.castShadow = k === 'nylon'; bag.add(o); }
   // the mark on the hood and the name along the bottom share one picture
   const c = canvas(512, 256, () => { }), art = new T.CanvasTexture(c), pen = c.getContext('2d'); art.colorSpace = T.SRGBColorSpace; art.anisotropy = 8; pen.fillStyle = '#c9c9cc'; pen.font = '600 30px Geist, Helvetica, Arial, sans-serif'; pen.letterSpacing = '9px'; pen.fillText('BOREALIS', 8, 240); const im = new Image(); im.onload = () => { pen.drawImage(im, 0, 0, 408, 200); art.needsUpdate = true; }; im.src = 'wear/bag.webp';
-  const print = (x0, y0, x1, y1, u, v, o) => sheet(6, 14, (a, b) => px(mix(x0, x1, a), mix(y0, y1, b), o), { flip: true, uv: (a, b) => [mix(u[0], u[1], a) / 512, 1 - mix(v[0], v[1], b) / 256] });
-  const mark = mesh(merge([print(352, 229, 254, 279, [0, 408], [0, 200], .0082), print(338, 735, 268, 744, [0, 250], [212, 248], .0075)]), new T.MeshStandardMaterial({ map: art, transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 })); mark.castShadow = false; bag.add(mark);
+  const print = (x0, y0, x1, y1, u, v, o) => sheet(20, 28, (a, b) => px(mix(x0, x1, a), mix(y0, y1, b), o), { flip: true, uv: (a, b) => [mix(u[0], u[1], a) / 512, 1 - mix(v[0], v[1], b) / 256] });
+  const mark = mesh(merge([print(352, 229, 254, 279, [0, 408], [0, 200], .0092), print(338, 735, 268, 744, [0, 250], [212, 248], .0075)]), new T.MeshStandardMaterial({ map: art, transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 })); mark.castShadow = false; bag.add(mark);
   // shoulder straps: padded as far as the ribs, then webbing back to the bottom of the bag
   const strapMat = [soft, plain], straps = strapMat.map(m => mesh(new T.BufferGeometry(), m)), idle = strapMat.map(m => mesh(new T.BufferGeometry(), m)); g.add(...straps); bag.add(...idle);
-  function ribbon(pts, outs, w, th, n = 46) { const c = new T.CatmullRomCurve3(pts, false, 'centripetal'), o = new T.CatmullRomCurve3(outs.map((q, i) => q.clone().normalize()), false, 'centripetal'), t = V(), s = V(), prof = [[-1, 0], [-1, .7], [-.88, 1], [0, 1.12], [.88, 1], [1, .7], [1, 0], [.88, -.1], [-.88, -.1], [-1, 0]];
-    return sheet(n, 9, (u, v) => { const k = prof[Math.round(u * 9)], p = c.getPoint(v), q = o.getPoint(v); c.getTangent(v, t); s.crossVectors(q, t).normalize(); q.crossVectors(t, s).normalize(); const f = Math.min(1, v * n / 2 + .2, (1 - v) * n / 2 + .2); return p.addScaledVector(s, k[0] * w(v)).addScaledVector(q, k[1] * th * f); }, { flip: false }); }
-  { const pad = [], web = []; for (const s of [1, -1]) { pad.push(ribbon([V(.058 * s, -.02, .008), V(.06 * s, -.1, .02), V(.068 * s, -.2, .022), V(.09 * s, -.3, .016), V(.118 * s, -.37, .004)], Array(5).fill(V(0, 0, 1)), () => .03, .011)); web.push(ribbon([V(.118 * s, -.365, .008), V(.135 * s, -.41, .004), V(.13 * s, -.455, -.02)], Array(3).fill(V(s * .3, 0, 1)), () => .011, .003, 16)); } [pad, web].forEach((l, i) => { idle[i].geometry = merge(l); }); }
+  function ribbon(pts, outs, w, th, n = 46) { const c = new T.CatmullRomCurve3(pts, false, 'centripetal'), o = new T.CatmullRomCurve3(outs.map((q, i) => q.clone().normalize()), false, 'centripetal'), t = V(), s = V(), long = c.getLength(), prof = [[-1, 0], [-1, .7], [-.88, 1], [0, 1.12], [.88, 1], [1, .7], [1, 0], [.88, -.1], [-.88, -.1], [-1, 0]];
+    return sheet(n, 9, (u, v) => { const k = prof[Math.round(u * 9)], p = c.getPoint(v), q = o.getPoint(v); c.getTangent(v, t); s.crossVectors(q, t).normalize(); q.crossVectors(t, s).normalize(); const f = Math.min(1, v * n / 2 + .2, (1 - v) * n / 2 + .2); return p.addScaledVector(s, k[0] * w(v)).addScaledVector(q, k[1] * th * f); }, { flip: true, uv: (u, v) => flatUV(prof[Math.round(u * 9)][0] * w(v), v * long) }); }
+  { const pad = [], web = []; for (const s of [1, -1]) { pad.push(ribbon([V(.058 * s, -.02, .008), V(.06 * s, -.1, .02), V(.068 * s, -.2, .022), V(.09 * s, -.3, .016), V(.118 * s, -.37, .004)], Array(5).fill(V(0, 0, 1)), () => .03, .011)); web.push(ribbon([V(.118 * s, -.365, .008), V(.135 * s, -.41, .004), V(.13 * s, -.455, -.02)], Array(3).fill(V(s * .3, 0, 1)), () => .011, .003, 16)); } [pad, web].forEach((l, i) => { idle[i].geometry = shaded(merge(l)); }); }
   const home = { p: V(), q: new T.Quaternion() }; let down = 0, floor = null;
   // sit on whatever top I have on
   g.fit = () => {
@@ -83,9 +85,9 @@ function backpack() {
     const on = v => v.applyQuaternion(home.q).add(home.p), F = (x, y) => near(x, y, null, .016, (b, X, Y, Q) => Math.max(b, Q), .06), pad = [], web = [];
     for (const s of [1, -1]) { const top = x => near(x * s, null, 0, .014, (b, X, Y) => Math.max(b, Y), 1.4) - 1.2, f = (x, y) => V(x * s, y - 1.2, F(x * s, y) + .003), wide = y => near(null, y, 0, .02, (b, X) => Math.max(b, X * s), .1);
       const y1 = top(.082), a1 = f(.092, 1.385), a2 = f(.103, 1.32), a3 = f(.115, 1.25), a4 = f(.128, 1.185); const w = Math.max(wide(1.12), .13);
-      pad.push(ribbon([on(V(.058 * s, -.03, -.004)), V(.068 * s, y1 + .001, -.07), V(.079 * s, y1 + .009, -.015), V(.086 * s, mix(y1, a1.y, .35) + .004, mix(-.015, a1.z, .72)), a1, a2, a3, a4], [V(0, .5, -.6), V(0, 1, -.35), V(0, 1, .1), V(0, .75, .65), V(0, .3, 1), V(.1 * s, 0, 1), V(.25 * s, 0, 1), V(.45 * s, 0, 1)], v => mix(.031, .025, smooth(.6, 1, v)), .0105));
+      pad.push(ribbon([on(V(.058 * s, -.03, -.004)), V(.068 * s, y1 + .003, -.07), V(.079 * s, y1 + .0125, -.015), V(.086 * s, mix(y1, a1.y, .35) + .0075, mix(-.015, a1.z, .72)), a1, a2, a3, a4], [V(0, .5, -.6), V(0, 1, -.35), V(0, 1, .1), V(0, .75, .65), V(0, .3, 1), V(.1 * s, 0, 1), V(.25 * s, 0, 1), V(.45 * s, 0, 1)], v => mix(.031, .025, smooth(.6, 1, v)), .0105));
       web.push(ribbon([a4.clone().add(V(-.001 * s, .012, .004)), V((w - .012) * s, 1.13 - 1.2, a4.z * .62), V((w + .005) * s, 1.09 - 1.2, 0), V((w - .008) * s, 1.05 - 1.2, back * .75), on(V(.128 * s, -.43, -.03))], [V(.5 * s, 0, 1), V(s, 0, .8), V(s, 0, 0), V(s, 0, -.5), V(s, 0, -.3)], () => .0115, .003, 30)); }
-    [pad, web].forEach((l, i) => { straps[i].geometry.dispose(); straps[i].geometry = merge(l); });
+    [pad, web].forEach((l, i) => { straps[i].geometry.dispose(); straps[i].geometry = shaded(merge(l)); });
   };
   const wp = V(), wq = new T.Quaternion(), fq = new T.Quaternion(), fp = V(), cq = new T.Quaternion();
   function place() { const off = down > .001 && floor; straps.forEach(s => s.visible = !off); idle.forEach(s => s.visible = !!off); if (!off) { bag.position.copy(home.p); bag.quaternion.copy(home.q); return; }
@@ -94,5 +96,80 @@ function backpack() {
   g.rest = (u, spot) => { if (u === down && !u) return; down = u; floor = spot; place(); };
   return g;
 }
-return { santa, backpack };
+/* ---------- rope chain with a square pendant ---------- */
+function chain() {
+  const N = 640, K = 12, r = .0029, PITCH = .0105, g = new T.Group(), geo = new T.BufferGeometry(), P = new Float32Array((N + 1) * (K + 1) * 3), M = new Float32Array(P.length), U = new Float32Array((N + 1) * (K + 1) * 2), C = new Float32Array(P.length), I = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < K; j++) { const a = i * (K + 1) + j, b = a + 1, c = a + K + 1, d = c + 1; I.push(a, b, d, a, d, c); }
+  for (const [k, a, n] of [['position', P, 3], ['normal', M, 3], ['uv', U, 2], ['color', C, 3]]) geo.setAttribute(k, new T.BufferAttribute(a, n)); geo.setIndex(I);
+  // the wires of each strand, drawn close up: rounded, side by side, leaning against the twist
+  const n = 64, d = new Uint8Array(n * n * 4), hgt = (x, y) => Math.abs(Math.sin((x / n * 2 + y / n) * PI)) ** .6 * 9; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = hgt(x - 1, y) - hgt(x + 1, y), b = hgt(x, y - 1) - hgt(x, y + 1), l = Math.hypot(a, b, 2); d.set([(a / l * .5 + .5) * 255, (b / l * .5 + .5) * 255, (2 / l * .5 + .5) * 255, 255], (y * n + x) * 4); }
+  const wires = new T.DataTexture(d, n, n); wires.wrapS = wires.wrapT = T.RepeatWrapping; wires.magFilter = T.LinearFilter; wires.minFilter = T.LinearMipmapLinearFilter; wires.generateMipmaps = true; wires.anisotropy = 8; wires.needsUpdate = true;
+  const gold = new T.MeshStandardMaterial({ color: '#e0b558', roughness: .24, metalness: 1 }), rope = mesh(geo, new T.MeshStandardMaterial({ color: '#e0b558', roughness: .26, metalness: 1, normalMap: wires, normalScale: new T.Vector2(.9, .9), vertexColors: true })); rope.frustumCulled = false; g.add(rope);
+  // pendant: a square plate in a raised frame, on a bail
+  const S = .0105, sq = (s, k) => { const q = new T.Shape(); q.moveTo(-s + k, -s); q.lineTo(s - k, -s); q.quadraticCurveTo(s, -s, s, -s + k); q.lineTo(s, s - k); q.quadraticCurveTo(s, s, s - k, s); q.lineTo(-s + k, s); q.quadraticCurveTo(-s, s, -s, s - k); q.lineTo(-s, -s + k); q.quadraticCurveTo(-s, -s, -s + k, -s); return q; }, frame = sq(S, .0016); frame.holes.push(sq(S * .74, .0008));
+  const drop = new T.Group(), rim = new T.ExtrudeGeometry(frame, { depth: .0022, bevelSize: .0005, bevelThickness: .0005, bevelSegments: 2, curveSegments: 5 }), plate = new T.ExtrudeGeometry(sq(S * .78, .0008), { depth: .0014, bevelEnabled: false }), satin = gold.clone(); satin.roughness = .38; for (const m of [gold, satin]) { m.metalness = .72; m.color.set('#e9b954'); }
+  const bail = new T.TorusGeometry(.0036, .0011, 8, 20).rotateY(PI / 2).scale(1.7, 1.25, 1).translate(0, S + .0036, .0012); drop.add(mesh(rim, gold), mesh(plate, satin), mesh(bail, gold)); g.add(drop);
+  const CH = V(0, 1.2, 0), t = V(), u = V(), w = V(), up = V(0, 0, 1);
+  g.fit = () => {
+    const pts = [], low = [], lift = Array(40).fill(0), high = collar(), p = front().geometry.attributes.position; if (p.count < 9) return; for (let i = 0; i < 40; i++) { const a = i / 40 * PI * 2, f = (1 + Math.cos(a)) / 2, x = Math.sin(a) * mix(.066, .062, f), y = 1.482 - .142 * f ** 2.1;
+      // round the back it lies on the neck, inside collars and hoods; in front it comes out over the cloth
+      const neck = Math.cos(a) > 0 ? -.004 + .062 * Math.cos(a) : -.004 + .05 * Math.cos(a), over = f > (high ? .22 : .46) ? Math.max(...[[0, 0], [.006, 0], [-.006, 0], [0, .006], [0, -.006]].map(([u, v]) => skin(x + u, y + v, 1))) + .0045 : -1; pts.push(V(x, y, Math.max(neck, over))); low.push(over);
+      if (!high && f < .56) { let top = 0; for (let k = 0; k < p.count; k++) if ((p.getX(k) - x) ** 2 + (p.getZ(k) - pts[i].z) ** 2 < 1e-4) top = Math.max(top, p.getY(k)); lift[i] = Math.max(0, top + .0035 - y); } } // over the edge of a crew neck
+    for (let n = 0; n < 5; n++) { const l = [...lift]; for (let i = 0; i < 40; i++) { l[i] = Math.max(lift[i], (lift[(i + 39) % 40] + lift[(i + 1) % 40]) / 2.5); } l.forEach((v, i) => { lift[i] = v; }); } pts.forEach((q, i) => { q.y += lift[i]; });
+    // a chain hangs straight between the high spots instead of following every fold
+    for (let n = 0; n < 6; n++) { const z = pts.map(p => p.z); for (let i = 0; i < 40; i++) pts[i].z = Math.max(low[i], (z[(i + 39) % 40] + z[i] * 2 + z[(i + 1) % 40]) / 4); }
+    const c = new T.CatmullRomCurve3(pts.map(p => p.sub(CH)), true), long = c.getLength(), turns = Math.round(long / PITCH), Q = c.getSpacedPoints(N);
+    for (let i = 0; i <= N; i++) { const p = Q[i], A = i / N * turns * PI * 2; t.subVectors(Q[(i + 1) % N], Q[(i + N - 1) % N]).normalize(); u.crossVectors(up, t).normalize(); w.crossVectors(t, u);
+      for (let j = 0; j <= K; j++) { const a = j / K * PI * 2, s = a - A, lobe = Math.abs(Math.cos(s)), R = r * (.62 + .42 * lobe ** .7), slope = -.32 * Math.sign(Math.cos(s)) * Math.sin(s), o = (i * (K + 1) + j) * 3, cx = Math.cos(a), sx = Math.sin(a), nx = cx - slope * -sx, ny = sx - slope * cx;
+        for (let k = 0; k < 3; k++) { const e = 'xyz'[k]; P[o + k] = p[e] + (u[e] * cx + w[e] * sx) * R; M[o + k] = u[e] * nx + w[e] * ny; C[o + k] = .3 + .7 * lobe ** .8; } U[o / 3 * 2] = i / N * long / .0034; U[o / 3 * 2 + 1] = s / PI * 2; } }
+    for (const k in geo.attributes) geo.attributes[k].needsUpdate = true; geo.computeBoundingSphere();
+    const o = Q[0], y = o.y - S - .0085; drop.position.set(0, y, 0); const z = [-.8, 0, .8].flatMap(k => [-.8, .8].map(j => skin(k * S, y + CH.y + j * S, 1))), hi = Math.max(...z) + .0022; drop.position.z = hi; drop.rotation.x = clamp(((z[0] + z[2] + z[4]) - (z[1] + z[3] + z[5])) / 3 / (1.6 * S), -.35, .35) * -1; };
+  return g;
+}
+
+/* ---------- square shades: thick black frame, orange lenses ---------- */
+function shades() {
+  const g = new T.Group(), black = new T.MeshPhysicalMaterial({ color: '#0b0b0d', roughness: .16, clearcoat: 1, clearcoatRoughness: .06 }), steel = new T.MeshStandardMaterial({ color: '#d4d6d9', roughness: .22, metalness: 1 });
+  // the lens dyes what is behind it; a thin clear layer on top carries the reflections
+  const dye = new T.MeshBasicMaterial({ color: '#ff8c12', blending: T.MultiplyBlending, transparent: true, side: T.DoubleSide, depthWrite: false, toneMapped: false }), lens = new T.MeshPhysicalMaterial({ color: '#ff7a00', roughness: .06, transparent: true, opacity: .34, clearcoat: 1, clearcoatRoughness: .04, side: T.DoubleSide, depthWrite: false });
+  const half = [[0, .0135], [.012, .0165], [.02, .0215], [.069, .0215], [.0725, .018], [.0725, .008], [.069, .005], [.067, -.013], [.06, -.0215], [.02, -.0215], [.0135, -.015], [.0105, -.003], [.006, .003], [0, .0045]], ring = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
+  const soft = (l, k) => { const s = new T.Shape(), n = l.length, cut = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(k, d * .45) / d; return [mix(a[0], b[0], t), mix(a[1], b[1], t)]; }; l.forEach((p, i) => { const a = cut(p, l[(i + n - 1) % n]), b = cut(p, l[(i + 1) % n]); s[i ? 'lineTo' : 'moveTo'](...a); s.quadraticCurveTo(...p, ...b); }); s.closePath(); return s; };
+  const eye = (k, o = 0) => [[.0185 - o, .0145 + o], [.0625 + o, .0145 + o], [.061 + o, -.0085 - o], [.0555 + o, -.0145 - o], [.0245 - o, -.0145 - o], [.0195 - o, -.009 - o]].map(([x, y]) => [x * k, y]);
+  const bend = q => { const p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - 2.6 * p.getX(i) ** 2); q.computeVertexNormals(); return q; };
+  const shape = soft(ring, .004); shape.holes.push(soft(eye(1), .005), soft(eye(-1).reverse(), .005)); const front = mesh(bend(new T.ExtrudeGeometry(shape, { depth: .0042, bevelSize: .0011, bevelThickness: .0011, bevelSegments: 3, curveSegments: 8 })), black); front.position.set(0, .124, .1235); g.add(front);
+  for (const k of [1, -1]) { const l = mesh(bend(new T.ShapeGeometry(soft(eye(k, .001), .005), 8)), lens); l.position.set(0, .124, .1262); l.castShadow = false; l.renderOrder = 4; const d = mesh(l.geometry, dye); d.position.copy(l.position); d.castShadow = false; d.renderOrder = 3; g.add(d, l);
+    // arms: wide at the hinge, thinner over the ear, turned down at the end
+    const arm = new T.Shape(); [[0, .0085], [.05, .0065], [.098, .0045], [.128, -.004], [.131, -.013], [.122, -.012], [.096, -.0045], [.05, -.004], [0, -.0065]].forEach((p, i) => arm[i ? 'lineTo' : 'moveTo'](...p)); arm.closePath();
+    const a = new T.ExtrudeGeometry(arm, { depth: .0032, bevelSize: .0008, bevelThickness: .0008, bevelSegments: 2 }); a.translate(0, 0, -.0016); a.rotateY(PI / 2); const m = new T.Group(); m.add(mesh(a, black)); for (const d of [-.0021, .0021]) m.add(mesh(new T.SphereGeometry(.0016, 12, 8).scale(.5, 1, 1).translate(.0026 * k, .0012, -.0155 + d), steel)); m.add(mesh(new T.BoxGeometry(.0012, .0011, .004).translate(.0025 * k, .0012, -.0155), steel));
+    m.position.set(.0712 * k, .1365, .1115); m.rotation.y = -.17 * k; g.add(m); }
+  return g;
+}
+
+/* ---------- digital watch: steel, with the visitor's own time on it ---------- */
+function watch() {
+  const g = new T.Group(), w = new T.Group(); g.add(w); w.position.set(0, .021, 0); w.matrixAutoUpdate = true; w.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V(0, -1, 0), V(-1, 0, 0), V(0, 0, -1))); // 3 o'clock points at the fingers, 12 away from the thumb
+  const steel = new T.MeshStandardMaterial({ color: '#c6c9cd', roughness: .27, metalness: 1 }), satin = new T.MeshStandardMaterial({ color: '#b4b7bb', roughness: .42, metalness: 1 }), RY = .0288, RZ = .0268;
+  const poly = l => { const s = new T.Shape(); l.forEach((p, i) => s[i ? 'lineTo' : 'moveTo'](...p)); s.closePath(); return s; }, oct = (x, y, c, d) => poly([[-x + c, -y], [x - c, -y], [x, -y + d], [x, y - d], [x - c, y], [-x + c, y], [-x, y - d], [-x, -y + d]]);
+  const body = new T.ExtrudeGeometry(oct(.0158, .0172, .0062, .0098), { depth: .0052, bevelSize: .0012, bevelThickness: .0014, bevelSegments: 2 }); w.add(mesh(body.translate(0, 0, RZ - .001), steel));
+  const c = canvas(320, 340, () => { }), pen = c.getContext('2d'), art = new T.CanvasTexture(c); art.colorSpace = T.SRGBColorSpace; art.anisotropy = 8;
+  const dial = new T.ShapeGeometry(oct(.0133, .0141, .0036, .0044)), p = dial.attributes.position, uv = dial.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / .0266 + .5, p.getY(i) / .0282 + .5); const glass = mesh(dial, new T.MeshPhysicalMaterial({ map: art, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 })); glass.position.z = RZ + .0058; w.add(glass);
+  for (const [x, y] of [[-1, .006], [-1, -.006], [1, -.006]]) w.add(mesh(new T.CylinderGeometry(.0013, .0013, .0022, 12).rotateZ(PI / 2).translate(.0178 * x, y, RZ + .002), steel));
+  // band: rows of links round the wrist, a wide one in the middle and one each side, narrowing towards the clasp
+  const mid = [], ends = [], n = 26, from = .66, ring = a => V(0, Math.sin(a) * RY, Math.cos(a) * RZ), q = new T.Quaternion(), one = V(1, 1, 1), M4 = new T.Matrix4(), nor = V(), tan = V(), bx = (x, y, z) => { const s = new T.Shape(); s.moveTo(-x / 2, -y / 2); s.lineTo(x / 2, -y / 2); s.lineTo(x / 2, y / 2); s.lineTo(-x / 2, y / 2); s.closePath(); return new T.ExtrudeGeometry(s, { depth: z, bevelSize: .0003, bevelThickness: .0004, bevelSegments: 1 }); };
+  for (let i = 0; i < n; i++) { const a = mix(from, PI * 2 - from, (i + .5) / n), o = ring(a); nor.set(0, Math.sin(a) / RY, Math.cos(a) / RZ).normalize(); tan.set(0, nor.z, -nor.y); q.setFromRotationMatrix(M4.makeBasis(V(1, 0, 0), tan, nor)); M4.compose(o, q, one); const wide = mix(.0182, .0148, Math.sin((i + .5) / n * PI)), step = (PI * 2 - from * 2) * (RY + RZ) / 2 / n, first = i < 2 || i > n - 3;
+    if (first) { mid.push(bx(wide, step * .92, .0021).applyMatrix4(M4)); continue; } const s = wide * .25; mid.push(bx(wide * .46, step * .86, i % 2 ? .0019 : .0015).applyMatrix4(M4)); for (const k of [1, -1]) ends.push(bx(s, step * .86, i % 2 ? .0014 : .0018).translate(k * (wide * .25 + s / 2 + .0002), 0, 0).applyMatrix4(M4)); }
+  const join = l => merge(l.map(x => { x.computeVertexNormals(); return x; })); w.add(mesh(join(mid), steel), mesh(join(ends), satin));
+  for (const k of [1, -1]) { const lug = new T.ExtrudeGeometry(poly([[-.0098, 0], [.0098, 0], [.0092, .0062], [-.0092, .0062]]), { depth: .0026, bevelSize: .0004, bevelThickness: .0005, bevelSegments: 1 }); lug.translate(0, 0, -.0013); lug.rotateX(-.62); lug.translate(0, .0172, RZ + .0012); if (k < 0) lug.rotateZ(PI); w.add(mesh(lug, steel)); }
+  const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', S: 'afgcd', U: 'bcdef', M: 'abcef', T: 'defg', W: 'bcdefa', E: 'adefg', H: 'bcefg', F: 'aefg', R: 'eg', A: 'abcefg', O: 'abcdef' };
+  const digit = (ch, x, y, W, H, t) => { const on = SEG[ch] || '', h = H / 2, r = { a: [x, y, W, t], g: [x, y + h - t / 2, W, t], d: [x, y + H - t, W, t], f: [x, y, t, h - 1], b: [x + W - t, y, t, h - 1], e: [x, y + h + 1, t, h - 1], c: [x + W - t, y + h + 1, t, h - 1] }; pen.save(); pen.transform(1, 0, -.08, 1, 0, 0); for (const k in r) { pen.globalAlpha = on.includes(k) ? .92 : .05; pen.fillRect(...r[k]); } pen.restore(); };
+  let last = ''; const text = (s, x, y, f, col, sp = 0) => { pen.font = f; pen.fillStyle = col; pen.letterSpacing = sp + 'px'; pen.fillText(s, x, y); };
+  function draw() { const d = new Date(), key = d.toTimeString().slice(0, 8); if (key === last) return; last = key; const F = 'Geist, Helvetica, Arial, sans-serif', hh = d.getHours(), h = hh % 12 || 12, z = v => String(v).padStart(2, '0');
+    pen.globalAlpha = 1; pen.fillStyle = '#0a0b0e'; pen.fillRect(0, 0, 320, 340); pen.strokeStyle = '#2b62a8'; pen.lineWidth = 6; pen.beginPath(); [[52, 12], [268, 12], [308, 56], [308, 284], [268, 328], [52, 328], [12, 284], [12, 56]].forEach((q, i) => pen[i ? 'lineTo' : 'moveTo'](...q)); pen.closePath(); pen.stroke();
+    text('CASIO', 62, 44, '700 25px ' + F, '#e9eaec', 1); text('ALARM CHRONO', 158, 43, '600 15px ' + F, '#d9b33c', .5); pen.fillStyle = '#b9bcc2'; pen.fillRect(30, 54, 260, 2); text('LIGHT / LAP-RESET', 36, 71, '600 10px ' + F, '#d6d7da'); text('Lithium', 226, 73, '600 14px ' + F, '#d9b33c'); text('MODE', 36, 86, '600 10px ' + F, '#d6d7da'); text('START-STOP / 12-24H', 176, 88, '600 9.5px ' + F, '#d6d7da');
+    pen.fillStyle = '#b8bdb0'; pen.beginPath(); pen.roundRect(32, 98, 256, 160, 10); pen.fill(); pen.fillStyle = '#15181a'; const day = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d.getDay()]; [...day].forEach((ch, i) => digit(ch, 136 + i * 26, 112, 19, 34, 4.5)); [...String(d.getDate()).padStart(2, ' ')].forEach((ch, i) => digit(ch, 226 + i * 26, 112, 19, 34, 4.5));
+    if (hh > 11) { pen.globalAlpha = .92; text('PM', 50, 146, '700 17px ' + F, '#15181a'); } pen.fillStyle = '#15181a'; const H = String(h).padStart(2, ' '); digit(H[0], 56, 170, 32, 72, 8); digit(H[1], 98, 170, 32, 72, 8); pen.globalAlpha = .92; pen.fillRect(134, 190, 7, 8); pen.fillRect(130, 216, 7, 8); [...z(d.getMinutes())].forEach((ch, i) => digit(ch, 154 + i * 42, 170, 32, 72, 8)); [...z(d.getSeconds())].forEach((ch, i) => digit(ch, 240 + i * 24, 194, 18, 48, 5.5)); pen.globalAlpha = 1;
+    pen.fillStyle = '#1f5fae'; pen.fillRect(48, 276, 142, 24); text('WATER RESIST', 56, 294, '700 16px ' + F, '#d8c25a', .6); pen.strokeStyle = '#c22b34'; pen.lineWidth = 2.5; pen.beginPath(); pen.roundRect(204, 275, 66, 26, 6); pen.stroke(); text('WR', 220, 295, '700 19px ' + F, '#d8323c', 2); art.needsUpdate = true; }
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; }; draw(); after.push(() => { if (g.parent && shown(g)) draw(); }); document.fonts?.ready.then(() => { last = ''; draw(); }); return g;
+}
+return { santa, backpack, chain, shades, watch };
 };

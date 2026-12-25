@@ -10,7 +10,7 @@ from tee import FOLD
 
 # neck and shoulder half widths, half chest, length to the hem band, band height, cuff height, sleeve length, cuff opening, how tightly bands gather, bend
 STYLES = {'hoodie': dict(NECK=.08, SH=.258, CH=.312, LEN=.645, RIB=.062, CUFFH=.065, sl=.43, cuff=.125, cw=.098, gather=.86, bend=1.2e-7),
-          'crop': dict(NECK=.082, SH=.288, CH=.332, LEN=.505, RIB=.066, CUFFH=.065, sl=.395, cuff=.128, cw=.096, gather=.84, bend=1.4e-7),
+          'crop': dict(NECK=.082, SH=.288, CH=.332, LEN=.56, RIB=.066, CUFFH=.065, sl=.395, cuff=.128, cw=.096, gather=.84, bend=1.4e-7),
           'moto': dict(NECK=.076, SH=.244, CH=.302, LEN=.565, RIB=.046, CUFFH=.045, sl=.42, cuff=.124, cw=.12, gather=.975, bend=1.6e-8)}
 
 

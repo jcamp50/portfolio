@@ -1,6 +1,6 @@
 """Trousers: four panels (front and back per leg), waist pinned to the hips, hems resting on the shoes.
 
-python jeans.py fairfax | graph | sweats | cargo | shorts [out.npz]"""
+python jeans.py fairfax | graph | sweats | cargo | shorts | camo | track [out.npz]"""
 import sys
 import numpy as np
 from cloth import *
@@ -15,8 +15,12 @@ STYLES = {
                    inner=[(.31, 0), (.42, .004), (.62, .01), (.85, .02), (1.012, .027)], bend=6e-8, waist=1.035),
     'cargo': dict(rise=.3, outer=[(0, .202), (.04, .208), (.12, .236), (.2, .26), (.3, .28), (.45, .276), (.65, .266), (.82, .26), (.985, .258)],
                   inner=[(.3, 0), (.4, .004), (.6, .012), (.8, .022), (.985, .029)], bend=4e-8, waist=1.04),
-    'shorts': dict(rise=.28, outer=[(0, .202), (.04, .212), (.12, .246), (.2, .276), (.28, .30), (.37, .316), (.455, .322)],
-                   inner=[(.28, 0), (.33, .001), (.39, .002), (.455, .003)], bend=5e-7, waist=1.03, end=.585)}
+    'shorts': dict(rise=.28, outer=[(0, .202), (.04, .21), (.12, .238), (.2, .26), (.28, .276), (.37, .283), (.462, .285)],
+                   inner=[(.28, 0), (.33, .001), (.39, .002), (.484, .003)], bend=2.5e-7, waist=1.03, end=.555),
+    'camo': dict(rise=.3, outer=[(0, .204), (.04, .211), (.12, .242), (.2, .27), (.3, .294), (.4, .304), (.522, .306)],
+                 inner=[(.3, 0), (.36, .001), (.44, .003), (.54, .005)], bend=3e-8, waist=1.035, end=.5),
+    'track': dict(rise=.315, outer=[(0, .204), (.04, .212), (.12, .248), (.2, .282), (.3, .314), (.45, .334), (.7, .345), (.9, .335), (1.045, .318)],
+                  inner=[(.315, 0), (.42, .004), (.62, .012), (.85, .024), (1.045, .03)], bend=1.5e-7, waist=1.035)}
 
 
 def jeans(h, st):
@@ -74,7 +78,7 @@ def jeans(h, st):
 def run(st, h1=.017, h2=.0085):
     s = STYLES[st]
     _, fr = poses()
-    b = body(fr[-1], legs=.006, torso=-.004, hip=.006, shod=st == 'fairfax')
+    b = body(fr[-1], legs=.006, torso=-.004, hip=.006, shod=st in ('fairfax', 'track'))
     bodyof = lambda t: b
     out = []
 
@@ -105,18 +109,50 @@ def run(st, h1=.017, h2=.0085):
     return F
 
 
-def pockets(F):
+def pockets(F, A=(-.098, .088), B=(-.60, -.385), lid=.06):
     """Cargo pockets over the outseam with a flap, and the cloth they are cut from standing off the leg."""
     o = {s: F.uv[F.edges['front' + s, 'out']] for s in 'LR'}
     for s in 'LR':
         x = lambda y, q=o[s]: np.interp(-y, -q[:, 1], q[:, 0])
         at = lambda a, y: (('front' if a < 0 else 'back') + s, (x(y) - abs(a) - 1e-4, y))
         rim = lambda a, y, a0, a1, y0, y1: np.clip(np.minimum(np.minimum(a - a0, a1 - a), np.minimum(y - y0, y1 - y)) / .006, 0, 1) ** .5
-        A, B = (-.098, .088), (-.60, -.385)
         g = lambda a, b, n: np.r_[a, a + .0015, a + .004, np.linspace(a + .008, b - .008, n), b - .004, b - .0015, b]
         patch(F, 'cargo' + s, at, g(*A, 22), g(*B, 24), lambda a, y: -.001 + rim(a, y, *A, *B) * (.007 + .008 * np.clip((y - B[0]) / .2, 0, 1)))
-        A2, B2 = (-.102, .092), (-.445, -.372)
+        A2, B2 = (A[0] - .004, A[1] + .004), (B[1] - lid, B[1] + .013)
         patch(F, 'flap' + s, at, g(*A2, 22), g(*B2, 8), lambda a, y: -.001 + rim(a, y, *A2, *B2) * (.012 + .012 * np.clip((B2[1] - y) / .06, 0, 1)))
+
+
+def fray(F, n=230, seed=5):
+    """Loose threads hanging from a cut edge: thin ribbons, longer ones here and there."""
+    rng = np.random.default_rng(seed)
+    N = vertex_normals(F.X, F.T)
+    for s, k in (('L', 1), ('R', -1)):
+        P, U, T = [], [], []
+        for side in ('front', 'back'):
+            e = F.map[F.edges[side + s, 'hem']]
+            p, q = F.X[e], N[e]
+            L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+            for t in rng.uniform(0, L[-1], n):
+                at = lambda a, v: np.array([np.interp(a, L, v[:, c]) for c in range(3)])
+                b, o = at(t, p), at(t, q)
+                along = at(min(t + .004, L[-1]), p) - at(max(t - .004, 0), p)
+                along /= np.linalg.norm(along) + 1e-9
+                l = rng.uniform(.004, .009) if rng.random() < .9 else rng.uniform(.014, .034)
+                d = np.array([0, -1, 0]) + along * rng.normal(0, .5) + o * rng.normal(.05, .2)
+                d /= np.linalg.norm(d)
+                w = along * rng.uniform(.00035, .0006)
+                m = b + d * l * .5 + along * rng.normal(0, .12) * l
+                i = len(P)
+                P += [b - o * .0004 + [0, .001, 0] - w, b - o * .0004 + [0, .001, 0] + w, m - w * .8, m + w * .8, b + d * l + along * rng.normal(0, .3) * l]
+                c = rng.uniform(.002, .018)
+                U += [(c, .018), (c + .0005, .018), (c, .01), (c + .0005, .01), (c, .002)]
+                T += [(i, i + 1, i + 2), (i + 1, i + 3, i + 2), (i + 2, i + 3, i + 4)]
+        a, b, T = len(F.uv), len(F.X), np.array(T)
+        F.uv, F.X = np.vstack([F.uv, U]), np.vstack([F.X, P])
+        F.map = np.r_[F.map, b + np.arange(len(P))]
+        F.tri, F.T = np.vstack([F.tri, T + a]), np.vstack([F.T, T + b])
+        F.piece = np.r_[F.piece, np.full(len(P), len(F.names))]
+        F.names.append('fray' + s)
 
 
 if __name__ == '__main__':
@@ -128,6 +164,10 @@ if __name__ == '__main__':
     else:
         if st == 'cargo':
             pockets(F)
+        if st == 'camo':
+            pockets(F, (-.092, .086), (-.485, -.262), .055)
         strip(F, 'fold', hems, [(0, 0), (-.0015, -.001), (0, -.003), (.015, -.0035), (.028, -.0035)])
+        if st == 'camo':
+            fray(F)
     save(sys.argv[2] if len(sys.argv) > 2 else f'/tmp/g/{st}.npz', F)
     print(len(F.X), len(F.T))

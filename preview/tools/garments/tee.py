@@ -11,7 +11,7 @@ CH, LEN = .298, .70            # half chest width, body length from the neck poi
 SL, BI, CUFF = .192, .216, .2  # sleeve length (under the cap), half widths at the biceps and the opening
 
 
-STYLES = {'tee': {}, 'bayern': dict(len_=.715, ch=.29, sh=.232, sl=.195, cuff=.176), 'run': dict(len_=.69, ch=.276, sh=.224, sl=.172, cuff=.168)}
+STYLES = {'tee': {}, 'bayern': dict(len_=.715, ch=.29, sh=.232, sl=.195, cuff=.176), 'run': dict(len_=.69, ch=.276, sh=.224, sl=.122, cuff=.166)}
 BEND = {'tee': 4e-7, 'bayern': 5e-7, 'run': 7e-7, 'tank': 5e-7}
 
 
