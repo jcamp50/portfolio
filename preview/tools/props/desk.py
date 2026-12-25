@@ -15,13 +15,13 @@ sq = rounded(.038, .038, .006, 2)
 for k in (-1, 1):  # two closed loops of square tube
     x = k * .49
     loop = bent([(x, .031, .31), (x, .031, .81), (x, TOP - .048, .81), (x, TOP - .048, .31)], .03, 5, True)
-    add(split(sweep(loop, sq, True, up=(1, 0, 0)), .16).of(BLACK, .55, .25, .7))
-    add(box(.09, .005, .4, .001).move(x, TOP - .0305, .56).of(BLACK, .55, .25, .7))
+    add(split(sweep(loop, sq, True, up=(1, 0, 0)), .16).of(BLACK, .55, .25, .3))
+    add(box(.09, .005, .4, .001).move(x, TOP - .0305, .56).of(BLACK, .55, .25, .3))
     for z in (.33, .79):
         add(rod(.016, .012, .002, 18).move(x, .006, z).of('#0f1011', .8))
     for z in (.4, .56, .72):
         add(screw(.005, .003).rx(PI).move(x + k * -.032, TOP - .033, z).of('#8d8f91', .35, 1))
-add(split(box(.96, .038, .02, .003).move(0, TOP - .06, .815), .16).of(BLACK, .55, .25, .7))
+add(split(box(.96, .038, .02, .003).move(0, TOP - .06, .815), .16).of(BLACK, .55, .25, .3))
 add(lathe([(.0255, 0), (.0255, .002), (.024, .003), (.021, .003), (.019, .001), (.019, -.02)], 28).move(.44, TOP, .79).of('#141516', .5))
 add(lathe([(.019, -.012), (0, -.012)], 24).move(.44, TOP, .79).of('#050505', .9))
 

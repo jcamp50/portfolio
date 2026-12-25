@@ -1,6 +1,6 @@
 /* Songs (synthesised mocks) and the dance that goes with each. b is the beat position, as a float. */
 {
-const { sin, cos, PI, floor, abs, max } = Math, { mix, smooth } = Rb;
+const { sin, cos, PI, floor, abs, max, min } = Math, { mix, smooth } = Rb;
 const pulse = b => Math.exp(-(b - floor(b)) * 5), ease = f => f * f * (3 - 2 * f), pick = (a, b) => a[((floor(b) % a.length) + a.length) % a.length];
 const snapTo = (list, b, hold = .28) => { const f = ease(Math.min(1, (b - floor(b)) / hold)), A = pick(list, b - 1), B = pick(list, b), o = {}; for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) o[k] = mix(A[k] ?? Rb.REST[k], B[k] ?? Rb.REST[k], f); return o; };
 const DANCE = {
@@ -16,8 +16,25 @@ const DANCE = {
   pop: b => { const u = pulse(b), P = [{ Lx: -1.5, Le: 1.55, Rx: .1, Re: 1.5, cy: .25, ny: -.35, hx: .04 }, { Lx: -1.5, Le: .05, Rx: -1.5, Re: 1.5, cy: 0, ny: .35, hx: 0 }, { Lx: 0, Lz: 1.5, Le: 1.55, Rx: 0, Rz: 1.5, Re: 1.55, hy: -.09 }, { Lx: 0, Lz: 1.5, Le: 0, Rx: 0, Rz: 1.5, Re: 0, hy: -.03, nz: .2 }, { Lx: .1, Le: 1.5, Rx: -1.5, Re: 1.55, cy: -.25, ny: .35, hx: -.04 }, { Lx: -2.6, Lz: .2, Le: .5, Rx: .3, Re: .4, cz: -.1, nx: -.2 }, { Lx: -.9, Le: 2, Rx: -.9, Re: 2, hy: -.12, wx: .2, nx: .3 }, { Lx: -.9, Lz: .6, Le: .6, Rx: -.9, Rz: .6, Re: .6, nx: -.15 }]; // hit, hold, hit
     const o = snapTo(P, b, .22); o.cx = (o.cx || 0) - u * .13; o.hy = (o.hy ?? 0) - .035; o.curl = .12; o.rate = 24; return o; },
   joy: b => { const u = pulse(b), s = sin(PI * b), k = floor(b / 4) % 2 ? 1 : -1; // for recommendations
-    return { hy: -.07 + abs(s) * .05, hx: sin(PI * b / 2) * .05, hry: sin(PI * b / 4) * .3, cz: s * .07, nx: -.1 + u * .2, nz: s * .12, Lx: k > 0 ? -2.75 : -1.1, Le: k > 0 ? .35 + u * .6 : 1.7, Lz: .28, Rx: k > 0 ? -1.1 : -2.75, Re: k > 0 ? 1.7 : .35 + u * .6, Rz: .28, curl: .5, flx: .14, frx: -.14, fly: max(0, s) * .05, fry: max(0, -s) * .05 }; }
+    return { hy: -.07 + abs(s) * .05, hx: sin(PI * b / 2) * .05, hry: sin(PI * b / 4) * .3, cz: s * .07, nx: -.1 + u * .2, nz: s * .12, Lx: k > 0 ? -2.75 : -1.1, Le: k > 0 ? .35 + u * .6 : 1.7, Lz: .28, Rx: k > 0 ? -1.1 : -2.75, Re: k > 0 ? 1.7 : .35 + u * .6, Rz: .28, curl: .5, flx: .14, frx: -.14, fly: max(0, s) * .05, fry: max(0, -s) * .05 }; },
+  wave: b => { const q = b % 8 < 4 ? b % 4 : 4 - b % 4, w = c => Math.exp(-((q - c) ** 2) * 2.2), up = pulse(b); // slow, one ripple from hand to hand and back
+    return { hx: (q - 2) * -.03, hy: -.04 - w(2) * .035 - up * .008, wz: (q - 2) * .03, cz: (w(1.3) - w(2.7)) * .16, cx: -w(2) * .12, nz: (q - 2) * -.07, ny: (2 - q) * .28, nx: .04, Lx: -.1, Lz: 1.2 + w(1.1) * .5, Le: .12 + w(.5) * .95, Rx: -.1, Rz: 1.2 + w(2.9) * .5, Re: .12 + w(3.5) * .95, wr: .25 * (w(0) + w(4)) - .1, curl: .12, flx: .16, frx: -.16 }; },
+  glide: b => { const f = b / 2 % 1, k = floor(b / 2) % 2, e = ease(min(1, f * 1.25)), A = -.95, sx = sin(A), cz = Math.cos(A), at = z => [z * sx, z * cz]; // slow slide on the spot, one foot flat and one on its toes
+    const flat = at(mix(.17, -.17, e)), toe = at(mix(-.17, .17, e)), l = k ? toe : flat, r = k ? flat : toe, tl = k ? 1 : 0, sw = sin(PI * b / 2), lift = .5 * sin(PI * min(1, f * 1.1 + .15));
+    return { hry: A, hy: -.05, hz: -.02, wx: .08, cy: .2 + sw * .08, ny: .62, nx: .04 + pulse(b) * .08, flx: .06 + l[0], flz: l[1], frx: -.06 + r[0], frz: r[1], fla: A, fra: A, flp: tl * lift, frp: (1 - tl) * lift, fly: tl * lift * .06, fry: (1 - tl) * lift * .06, Lx: -.1 - sw * .5, Rx: -.1 + sw * .5, Le: .75, Re: .75, Lz: .14, Rz: .14, curl: .5, rate: 20 }; },
+  rock: b => { const c = b % 4, k = c < 2 ? 1 : -1, f = c % 2, o = f < 1 ? ease(min(1, f / .5)) : 1 - ease(min(1, (f - 1) / .5)), hop = abs(sin(PI * b)) * .03; // cross step, arms thrown open and pulled back in
+    const kick = { x: k * .02, y: .05 * sin(PI * o) + .015, z: .27 * o }, L = k > 0;
+    return { hy: -.07 + hop, hz: -.03 * o, hx: -k * .03 * o, hry: -k * .32 * o, wx: .1, cy: -k * .28 * o, nx: .02 + pulse(b) * .12, ny: k * .3 * o, flx: L ? mix(.12, -.05, o) : .12, flz: L ? kick.z : -.05 * o, fly: L ? kick.y : 0, frx: L ? -.12 : mix(-.12, .05, o), frz: L ? -.05 * o : kick.z, fry: L ? 0 : kick.y, Lx: mix(-1.15, -.5, o), Lz: mix(-.1, 1.05, o), Le: mix(1.9, .45, o), Rx: mix(-1.15, -.5, o), Rz: mix(-.1, 1.05, o), Re: mix(1.9, .45, o), curl: .5, rate: 20 }; },
+  roll: b => { const a = b * PI * 2, s = sin(PI * b / 2), u = pulse(b), lean = s * .12, y = 1.13 - u * .03, h = d => Rb.V(lean * .6 + d * .02, y + d * sin(a) * .1, .3 + d * Math.cos(a) * .08); // forearms rolling round each other, riding side to side
+    return { hx: s * .09, hy: -.1 - u * .045, hrz: -s * .06, wz: s * .05, cz: s * .09, cy: -s * .22, wx: .1, nx: .02 + u * .16, nz: -s * .12, ny: s * .2, ikL: h(1), ikR: h(-1), poleL: Rb.V(1, .05, -.1), poleR: Rb.V(-1, .05, -.1), ikRate: 34, pron: 1.5, curl: 1.1, flx: .18, frx: -.18, fla: .35, fra: -.35, fly: max(0, -s) * .025, fry: max(0, s) * .025 }; },
+  jack: b => { const a = b * PI * 2, w = sin(a), s = sin(a - 1.1), q = sin(PI * b), k = floor(b / 4) % 2 ? 1 : -1; // house: the chest rolls, the feet never stop
+    return { hy: -.085 - pulse(b) * .035, hz: -.03 + w * .035, hrx: -.1 - w * .14, wx: .1 + w * .14, cx: .02 + s * .17, nx: -.02 - s * .14, hry: k * .22, cy: -k * .12 + q * .1, ny: -k * .15, hx: q * .035, Lx: -.75 - s * .3, Rx: -.75 - s * .3, Le: 1.5 + w * .3, Re: 1.5 + w * .3, Lz: .3, Rz: .3, curl: .9, flx: .13 + max(0, q) * .07, frx: -.13 - max(0, -q) * .07, fly: max(0, q) * .06, fry: max(0, -q) * .06, flp: max(0, q) * .35, frp: max(0, -q) * .35, flz: q * .05, frz: -q * .05, rate: 24 }; },
+  jump: b => { const f = b % 1, air = f < .62 ? sin(PI * f / .62) : 0, down = f >= .62 ? sin(PI * (f - .62) / .38) : 0, k = floor(b / 4) % 2, pump = pulse(b), t = floor(b) % 2 ? 1 : -1; // both feet off the floor, hand in the air
+    return { hy: -.06 + air * .13 - down * .1, fly: air * .13, fry: air * .13, flp: air * .5, frp: air * .5, flx: .13, frx: -.13, flz: -air * .03, frz: -air * .03, wx: .04 + down * .14, cx: -.04, cz: t * .05 * air, hry: t * .08 * air, nx: -.12 + pump * .2, nz: t * .08, Lx: k ? -2.8 : -.85, Le: k ? .3 + down * .8 : 1.6, Lz: k ? .16 : .3, Rx: k ? -.85 : -2.8, Re: k ? 1.6 : .3 + down * .8, Rz: k ? .3 : .16, curl: 1, rate: 26 }; }
 };
+/* A song keeps its own dance and trades it now and then for others that suit its speed, always on the first beat of a phrase */
+const CREW = { step: ['step', 'rock', 'pop'], sway: ['sway', 'wave', 'glide'], bounce: ['bounce', 'roll', 'pop'], pop: ['pop', 'step', 'rock', 'joy'], shuffle: ['shuffle', 'jack', 'jump'], joy: ['joy', 'rock', 'step', 'jack'] };
+const move = (s, b) => { const l = CREW[s.d] || CREW.step, n = s.bpm / (s.half ? 2 : 1) > 100 ? 24 : 16; return DANCE[l[floor(b / n) % l.length]](b); };
 const m = n => 440 * 2 ** ((n - 69) / 12);
 const SONGS = [
   { t: 'Late Checkout', a: 'Sample Artist', d: 'step', n: 'Two-step', bpm: 112, k: '1000100010001000', s: '0000001000000010', h: '0010001000100011', bass: [[0, 33], [3, 33], [6, 36], [10, 31], [13, 33]], ch: [[57, 60, 64, 67], [53, 57, 60, 64]], log: 1, col: ['#c9552f', '#f0c9a0'] },
@@ -41,5 +58,5 @@ function play(s) { boot(); ac.resume(); stop(); song = s; on = true; t0 = next =
 function stop() { clearInterval(timer); if (song && ac) out.gain.setTargetAtTime(0, ac.currentTime, .03); song = null; on = false; }
 const pause = () => { on = false; ac?.suspend(); }, resume = () => { if (song) { on = true; ac.resume(); } }, wake = () => { boot(); ac.resume(); };
 const beat = () => song ? max(0, (ac.currentTime - t0) * song.bpm / 60 / (song.half ? 2 : 1)) : 0, secs = () => song ? max(0, ac.currentTime - t0) : 0;
-window.Mv = { DANCE, SONGS, EXTRA, play, stop, pause, resume, wake, beat, secs, get on() { return on; }, get song() { return song; } };
+window.Mv = { DANCE, CREW, move, SONGS, EXTRA, play, stop, pause, resume, wake, beat, secs, get on() { return on; }, get song() { return song; } };
 }

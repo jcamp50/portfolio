@@ -143,6 +143,70 @@ def labels():
     save(im.resize((1024, 1024), Image.LANCZOS), 'labels.webp', 86)
 
 
+def globe(W):
+    """Unit directions for every pixel, laid out like three.js wraps a sphere."""
+    a, b = np.meshgrid((np.arange(W) + .5) / W * 2 * np.pi, (np.arange(W // 2) + .5) / (W // 2) * np.pi)
+    return np.stack([-np.cos(a) * np.sin(b), np.cos(b), np.sin(a) * np.sin(b)], -1), np.sin(b)
+
+
+def bumps(h, sin, r, W):
+    """Normal map of heights in metres on a ball of radius r."""
+    e = 2 * np.pi * r / W
+    x = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * e * sin.clip(.03))
+    y = np.gradient(h, axis=0) / e
+    n = np.stack([-x, y, np.ones_like(h)], -1)
+    return (n / np.linalg.norm(n, axis=-1, keepdims=True) * .5 + .5) * 255
+
+
+step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+
+
+def cells(D, n, seed):
+    """Evenly spread points on the ball: distance to the nearest and to the next one."""
+    from scipy.spatial import cKDTree
+    i = np.arange(n) + .5
+    z, a = 1 - 2 * i / n, i * np.pi * (1 + 5 ** .5)
+    p = np.c_[np.sqrt(1 - z * z) * np.cos(a), z, np.sqrt(1 - z * z) * np.sin(a)] + np.random.default_rng(seed).normal(0, .35 / n ** .5, (n, 3))
+    d, _ = cKDTree(p).query(D.reshape(-1, 3), 2, workers=4)
+    return d[:, 0].reshape(D.shape[:2]), d[:, 1].reshape(D.shape[:2])
+
+
+def balls():
+    W = 1024
+    D, sin = globe(W)
+    X, Y, Z = D[..., 0], D[..., 1], D[..., 2]
+    soft = lambda c, s: noise((W // 2, W), c, s) - .5
+    # basketball: pebbled leather, rubber channels
+    s = np.minimum(np.minimum(np.abs(X), np.abs(Y)), np.abs(np.abs(Z) - .52 - .3 * X * X) * .9)
+    ch = step(.016, .026, s)
+    a, b = cells(D, 9000, 1)
+    peb = np.clip((b - a) / .012, 0, 1)
+    h = -.0016 * (1 - step(.006, .034, s)) + .00016 * peb * ch
+    col = np.array([186, 84, 34.])[None, None] * (1 + .07 * soft((5, 9), 2) + .05 * soft((30, 60), 3))[..., None] * (.8 + .2 * peb)[..., None]
+    col = col * (.55 + .45 * step(.02, .06, s))[..., None] ** .5
+    save(col * ch[..., None] + np.array([24, 21, 20.]) * (1 - ch)[..., None], 'basketball.webp', 80)
+    save(bumps(h, sin, .12, W), 'basketball_n.webp', 78)
+    # football: twelve black and twenty white panels, puffed between stitched seams
+    g = (1 + 5 ** .5) / 2
+    ico = np.array([(0, i, j * g) for i in (-1, 1) for j in (-1, 1)] + [(i, j * g, 0) for i in (-1, 1) for j in (-1, 1)] + [(j * g, 0, i) for i in (-1, 1) for j in (-1, 1)]) / np.hypot(1, g)
+    e = np.linalg.norm(ico[0] - ico, axis=1)
+    e = e[e > .1].min()
+    tri = [(i, j, k) for i in range(12) for j in range(i) for k in range(j) if all(abs(np.linalg.norm(ico[p] - ico[q]) - e) < .01 for p, q in ((i, j), (j, k), (i, k)))]
+    hexa = np.array([ico[list(t)].sum(0) / np.linalg.norm(ico[list(t)].sum(0)) for t in tri])
+    q = np.concatenate([D @ ico.T, D @ hexa.T / .9738], -1)
+    o = np.sort(q, -1)
+    gap, dark = o[..., -1] - o[..., -2], (q.argmax(-1) < 12).astype(float)
+    dark = gaussian_filter(dark, .7, mode='wrap')
+    a, b = cells(D, 16000, 5)
+    h = -.0013 * (1 - step(0, .045, gap)) - .0007 * (1 - step(.004, .014, gap)) + .00003 * np.clip((b - a) / .01, 0, 1)
+    st = step(.012, .02, gap) * (1 - step(.024, .032, gap))
+    seam = step(.003, .011, gap)
+    white = np.array([238, 237, 232.])[None, None] * (1 + .05 * soft((4, 8), 7) - .1 * np.clip(soft((9, 18), 8) * 3 - .5, 0, 1))[..., None]
+    col = white * (1 - dark[..., None]) + np.array([27, 27, 29.]) * (1 + .25 * soft((9, 18), 9))[..., None] * dark[..., None]
+    save(col * (.42 + .58 * seam)[..., None] * (1 - .05 * st)[..., None], 'soccer.webp', 84)
+    save(bumps(h, sin, .11, W), 'soccer_n.webp', 78)
+
+
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
     for a in sys.argv[1:]:

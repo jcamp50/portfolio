@@ -20,11 +20,16 @@ add(split(shell.uv(veneer), .16).of(WALNUT, .42, 0, .3, 'wood'))
 def disc(r, y, n=40):
     return raw_rod(r, .2, n, 'z', (0, y, F))
 DR = [(.34, .145), (.72, .1), (.94, .036)]
-front = cut(*raw_box(W - .012, Y1 - Y0 - .012, .024, (0, (Y0 + Y1) / 2, F - .012)), [disc(.1445, .34, 56), disc(.0995, .72, 48), disc(.05, .94, 36), raw_rod(.034, .2, 28, 'z', (-.075, .118, F)), raw_rod(.034, .2, 28, 'z', (.075, .118, F))], bevel(.0022, 2, 40))
+front = cut(*raw_box(W - .044, Y1 - Y0 - .044, .024, (0, (Y0 + Y1) / 2, F - .012)), [disc(.1445, .34, 56), disc(.0995, .72, 48), disc(.05, .94, 36), raw_rod(.034, .2, 28, 'z', (-.075, .118, F)), raw_rod(.034, .2, 28, 'z', (.075, .118, F))], bevel(.0022, 2, 40))
 flat = np.cross(front.P[:, 1] - front.P[:, 0], front.P[:, 2] - front.P[:, 0])
 flat /= np.linalg.norm(flat, axis=1)[:, None].clip(1e-12)
 front.N[flat[:, 2] > .99] = (0, 0, 1)
-add(split(front, .3).of('#232427', .62, 0, .8).lit(.96))
+add(split(front, .3).of('#2b2c30', .62, 0, .8).lit(.96))
+for k in (-1, 1):  # walnut lip round the board
+    lip = box(.0215, Y1 - Y0 - .002, .036, .0035).move(k * (W / 2 - .0115), (Y0 + Y1) / 2, F - .0145)
+    add(split(lip.uv(lambda P, N: np.stack([P[..., 1], P[..., 0] + P[..., 2]], -1)), .1).of(WALNUT, .42, 0, .3, 'wood'))
+    lip = box(W - .044, .0215, .036, .0035).move(0, (Y0 + Y1) / 2 + k * ((Y1 - Y0) / 2 - .0117), F - .0145)
+    add(split(lip.uv(lambda P, N: np.stack([P[..., 0], P[..., 1] + P[..., 2]], -1)), .1).of(WALNUT, .42, 0, .3, 'wood'))
 for x in (-.075, .075):  # flared ports
     add(lathe([(.045, F + .0004), (.0385, F + .0008), (.034, F - .004), (.031, F - .016), (.031, F - .1)], 26, angle=60).rx(PI / 2).face(0, 0, 1).of('#141517', .5, 0, .5))
     add(lathe([(.031, F - .1), (0, F - .1)], 16).rx(PI / 2).face(0, 0, 1).of('#030303', 1))
@@ -33,7 +38,7 @@ box_[-4:] = [p.move(x, .118, 0) for p, x in zip(box_[-4:], (-.075, -.075, .075, 
 
 def driver(y, r, screws, metal):
     """Fixed parts: cast ring with bolts, rubber roll, and the dark basket behind."""
-    out = [lathe([(r + .012, F), (r + .012, F + .003), (r + .009, F + .0052), (r - .004, F + .0052), (r - .008, F + .002), (r - .009, F - .006)], 52, angle=30).rx(PI / 2).of('#26272a', .38, .75, .3)]
+    out = [lathe([(r + .012, F), (r + .012, F + .003), (r + .009, F + .0052), (r - .004, F + .0052), (r - .008, F + .002), (r - .009, F - .006)], 52, angle=30).rx(PI / 2).of('#6e7175', .36, .85, .1)]
     a = np.linspace(0, PI, 9)
     roll = [(r - .009 - (1 - math.cos(t)) * r * .068, F - .003 + math.sin(t) * r * .055) for t in a]
     out.append(lathe(roll, 48, angle=180).rx(PI / 2).of('#0e0f10', .62, 0, .5))
@@ -47,9 +52,9 @@ def moving(r, cap):
     """What jumps with the beat, about its own centre: a woven cone and its dust cap."""
     e = r * .858 - .009
     c = lathe([(e + .004, 0), (e, -.002), (e * .75, -.012 - r * .06), (e * .5, -.02 - r * .15), (cap, -.026 - r * .24)][::-1], 48, angle=60)
-    q = [c.uv(lambda P, N: P[..., :1] * [1, 0] + P[..., 2:] * [0, 1]).rx(PI / 2).of('#1d1f22', .5, .12, 1, 'cushion')]
+    q = [c.uv(lambda P, N: P[..., :1] * [1, 0] + P[..., 2:] * [0, 1]).rx(PI / 2).of('#4a4d53', .45, .25, 1, 'cushion')]
     t = np.linspace(0, PI / 2, 8)
-    q.append(lathe([(cap * 1.04 * math.cos(s), -.026 - r * .24 + cap * .55 * math.sin(s)) for s in t], 30, angle=180).rx(PI / 2).of('#141517', .3, 0, .2))
+    q.append(lathe([(cap * 1.04 * math.cos(s), -.026 - r * .24 + cap * .55 * math.sin(s)) for s in t], 30, angle=180).rx(PI / 2).of('#25262a', .28, 0, .1))
     q.append(lathe([(cap * 1.22, -.0245 - r * .23), (cap * 1.13, -.021 - r * .235), (cap * 1.02, -.0262 - r * .24)], 30, angle=180).rx(PI / 2).of('#b8bbbe', .25, 1))
     return [p.face(0, 0, 1) for p in q]
 
@@ -60,7 +65,7 @@ for (y, r), s in zip(DR[:2], (8, 6)):
     add(lathe([(r - .002, F - .004), (r - .002, F - .11)], 32).rx(PI / 2).move(0, y, 0).of('#0a0a0b', .9))
 # tweeter: a shallow horn, a soft dome under three fine bars
 y = .94
-add(lathe([(.062, F), (.062, F + .0028), (.06, F + .004), (.05, F + .0036), (.034, F - .006), (.0205, F - .014), (.0195, F - .02)], 44, angle=40).rx(PI / 2).face(0, 0, 1).move(0, y, 0).of('#202124', .42, .5, .3))
+add(lathe([(.062, F), (.062, F + .0028), (.06, F + .004), (.05, F + .0036), (.034, F - .006), (.0205, F - .014), (.0195, F - .02)], 44, angle=40).rx(PI / 2).face(0, 0, 1).move(0, y, 0).of('#54575b', .4, .7, .1))
 t = np.linspace(0, PI / 2, 8)
 add(lathe([(.0195 * math.cos(s), F - .019 + .011 * math.sin(s)) for s in t], 28, angle=180).rx(PI / 2).move(0, y, 0).of('#3a3b3e', .5, 0, .5))
 for i in range(4):
@@ -114,13 +119,13 @@ def cup(k):
     return q
 
 
-CANS = cup(1) + cup(-1)
+CANS, BAND = cup(1) + cup(-1), []
 a = np.linspace(-.93, .93, 33)
 X = lambda r: np.c_[np.sin(a * 1.62) * (.114 + r), .19 + np.cos(a * 1.62) * (.0705 + r), np.full(33, CZ)]
 w = .5 + .5 * np.cos(a / .93 * PI * .8) * .9
-CANS.append(sweep(X(.0055), rounded(.026, .0052, .0022, 2), size=np.c_[.62 + .5 * w, np.ones(33)], up=(0, 0, 1)).of('#dcd6c8', .42, 0, .08))
+BAND.append(sweep(X(.0055), rounded(.026, .0052, .0022, 2), size=np.c_[.62 + .5 * w, np.ones(33)], up=(0, 0, 1)).of('#dcd6c8', .42, 0, .08))
 m = slice(4, 29)
-CANS.append(sweep(X(-.0028)[m], rounded(.03, .013, .0055, 4), size=np.c_[(.62 + .5 * w)[m], (.55 + .5 * w)[m]], up=(0, 0, 1)).of('#8a5a34', .55, 0, .9))
+BAND.append(sweep(X(-.0028)[m], rounded(.03, .013, .0055, 4), size=np.c_[(.62 + .5 * w)[m], (.55 + .5 * w)[m]], up=(0, 0, 1)).of('#8a5a34', .55, 0, .9))
 
-NODES = {'box': box_ , 'ring': RING, 'cap': CAP, 'ledrim': LEDRIM, 'woofer': moving(.145, .05), 'mid': moving(.1, .034), 'cans': CANS}
-AT = {'ring': (.13, Y1, .11), 'cap': (.13, Y1, .11), 'ledrim': (.13, 1.045, F), 'woofer': (0, .34, F), 'mid': (0, .72, F), 'cans': (0, 5, 0)}
+NODES = {'box': box_ , 'ring': RING, 'cap': CAP, 'ledrim': LEDRIM, 'woofer': moving(.145, .05), 'mid': moving(.1, .034), 'cans': CANS, 'band': [p.move(0, -.185, 0) for p in BAND]}
+AT = {'ring': (.13, Y1, .11), 'cap': (.13, Y1, .11), 'ledrim': (.13, 1.045, F), 'woofer': (0, .34, F), 'mid': (0, .72, F), 'cans': (0, 5, 0), 'band': (0, 5.185, 0)}

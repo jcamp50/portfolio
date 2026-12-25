@@ -29,7 +29,7 @@ for k in (-1, 1):
 sh = slab(rounded(1.99, .36, .012, 4), .02, .003, 2).move(0, .121, Z + .06).grain_along('x')
 add(split(sh, .12).of('#fbf4ea', .5, 0, .35, 'wood'))
 
-# a shaped wooden hanger; its middle is where the hook meets the rail
+# a shaped wooden hanger; its middle is where the hook meets the rail. The hook swivels, so it is on its own
 def bar_(t):  # -1..1 along the shoulders
     a = abs(t)
     return np.array([t * .212, -.078 - .046 * a ** 1.35, .012 * a ** 2 - .004])
@@ -51,20 +51,19 @@ def hooked(y0):
 def ball_(r, n=12):
     t = np.linspace(-PI / 2, PI / 2, 7)
     return lathe([(r * math.cos(i), r * math.sin(i)) for i in t], n, angle=180)
-hanger += hooked(-.078)
-hanger.append(lathe([(.0062, -.074), (.0062, -.066), (.0045, -.063), (.002, -.062)], 14, angle=30).of('#d2d4d6', .2, 1))
+HOOK = hooked(-.078)
+hanger.append(lathe([(.0062, -.074), (.0062, -.066), (.0045, -.063), (.002, -.062)], 14, angle=30).of('#d2d4d6', .3, 1))
 
 # a steel bar with two sprung clips for trousers; they bite the waistband at z = 0
-clips += hooked(-.05)
-clips.append(rod(.0034, .32, .001, 12, axis='x').move(0, -.052, 0).of('#d2d4d6', .18, 1))
-clips.append(ball_(.0062).move(0, -.052, 0).of('#d2d4d6', .2, 1))
+clips.append(rod(.0034, .32, .001, 12, axis='x').move(0, -.052, 0).of('#d2d4d6', .32, 1))
+clips.append(ball_(.0062).move(0, -.052, 0).of('#d2d4d6', .3, 1))
 for k in (-1, 1):
     clips.append(ball_(.0046).move(k * .16, -.052, 0).of(BLACK, .6))
     for s in (-1, 1):
         q = box(.03, .044, .0018, .0006, 1, (.62, 1)).rx(s * .13).move(k * .062, -.068, s * .0052)
-        clips.append(q.of('#d2d4d6', .2, 1))
+        clips.append(q.of('#d2d4d6', .3, 1))
         clips.append(box(.026, .009, .0024, .0008, 1).move(k * .062, -.086, s * .0052).of(BLACK, .8, 0, .5))
     clips.append(rod(.0036, .02, .0006, 12, axis='x').move(k * .062, -.06, 0).of('#8f9193', .3, 1))
 
-NODES = {'frame': frame, 'hanger': hanger, 'clips': clips}
-AT = {'hanger': (0, 5, 0), 'clips': (0, 9, 0)}
+NODES = {'hook': HOOK, 'frame': frame, 'hanger': hanger, 'clips': clips}
+AT = {'hook': (0, 5, 0), 'hanger': (0, 5, 0), 'clips': (0, 9, 0)}

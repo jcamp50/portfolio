@@ -41,6 +41,7 @@ const make = {
   wood: () => { const t = pic('oak.webp', true, T.MirroredRepeatWrapping); t.repeat.set(1 / 1.3, 1 / .65); return surface('grain', .05, .5, { map: t }); },
   label: () => surface('grain', .05, 1, { map: pic('labels.webp') }),
   glass: () => new T.MeshPhysicalMaterial({ color: '#e8f1ee', roughness: .06, transparent: true, opacity: .2, depthWrite: false, side: T.DoubleSide }),
+  net: () => { const n = 128, w = 5, c = Rb.canvas(n, n, g => { g.fillStyle = 'rgba(240,240,234,0)'; g.clearRect(0, 0, n, n); const line = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(n / 2, 0); g.lineTo(n / 2, n); g.moveTo(0, n / 2); g.lineTo(n, n / 2); g.stroke(); }; line('#b9bab2', w + 1.5); line('#f6f5ef', w - 1); g.fillStyle = '#f6f5ef'; g.beginPath(); g.arc(n / 2, n / 2, w * 1.05, 0, 7); g.fill(); }), t = Rb.tex(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / .1, 1 / .1); t.premultiplyAlpha = false; return new T.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: .9, side: T.DoubleSide }); },
   mesh: () => { const c = Rb.canvas(64, 64, g => { g.fillStyle = 'rgba(24,25,27,.55)'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#1d1e20'; g.lineWidth = 7; for (let i = 0; i <= 64; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); } }), t = Rb.tex(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(50, 50); return new T.MeshStandardMaterial({ map: t, transparent: true, roughness: .8, side: T.DoubleSide }); }
 };
 const mats = {}, material = k => mats[k] ??= make[k]();
@@ -55,10 +56,11 @@ function unpack(id) {
     ((shapes[id] ??= {})[h.node] ??= []).push([g, h.mat]); }
   for (const [name, into] of asked[id] || []) fill(id, name, into); delete asked[id];
 }
-function fill(id, name, into) { for (const [g, k] of shapes[id][name] || []) { const o = new T.Mesh(g, material(k)); o.castShadow = k !== 'glass'; o.receiveShadow = true; if (k === 'glass') o.renderOrder = 1; into.add(o); } }
+function fill(id, name, into) { for (const [g, k] of shapes[id][name] || []) { const o = new T.Mesh(g, material(k)); o.castShadow = k !== 'glass' && k !== 'net'; o.receiveShadow = true; if (k === 'glass') o.renderOrder = 1; into.add(o); } }
 function node(id, name, into = new T.Group()) { if (shapes[id]) fill(id, name, into); else (asked[id] ??= []).push([name, into]); return into; }
-Rb.cans = () => node('music', 'cans'); // big over-ear headphones, worn as they are when put on the head bone
-const later = [], Props = window.Props = { node, material, pic, tile, done: false, ready: f => Props.done ? f() : later.push(f) };
+/* The headphones that live on the speaker. Origin at the head joint, cups at the ears; the band slides up for a cap or a beanie. */
+Rb.cans = () => { const g = node('music', 'cans'), band = node('music', 'band'); band.position.y = .185; g.add(band); g.fit = () => band.scale.setScalar(1).setY(Rb.worn.extras.has('beanie') ? 1.62 : Rb.worn.extras.has('cap') ? 1.24 : 1); g.fit(); return g; };
+const later = [], Props = window.Props = { node, material, pic, tile, done: false, ball: (name, o) => new T.MeshPhysicalMaterial({ map: pic(name + '.webp'), normalMap: pic(name + '_n.webp', false), ...o }), ready: f => Props.done ? f() : later.push(f) };
 function finish() { if (--waiting) return; Props.done = true; later.forEach(f => f()); }
 waiting += SCENES.length; for (const id of SCENES) { const s = document.createElement('script'); s.src = `set/${id}.js`; s.onload = () => { unpack(id); finish(); }; s.onerror = finish; document.head.append(s); }
 }

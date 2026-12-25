@@ -7,11 +7,11 @@ BLACK, STEEL = '#1b1c1e', '#b9bbbd'
 BZ, UZ, UX, S = -.9, -1.135, .66, .06  # bar, uprights (z, x), tube size
 rack = []
 add = rack.append
-PB = dict(rough=.5, metal=.2, grain=.8)
+PB = dict(rough=.5, metal=.2, grain=.3)
 
 for k in (-1, 1):
     x = k * UX
-    holes = [raw_rod(.0085, .2, 12, 'z', (x, y, UZ)) for y in np.arange(.2, 2.2, .075)]
+    holes = [raw_rod(.0085, .2, 10, 'z', (x, y, UZ)) for y in np.arange(.2, 2.15, .1)]
     up = cut(*raw_box(S, 2.2, S, (x, 1.16, UZ)), holes, bevel(.004, 2, 60), 40)
     flat = np.cross(up.P[:, 1] - up.P[:, 0], up.P[:, 2] - up.P[:, 0])
     flat /= np.linalg.norm(flat, axis=1)[:, None].clip(1e-12)
@@ -44,7 +44,7 @@ for k in (-1, 1):
     add(box(.05, .1, .014, .004).move(x, y - .006, BZ + .036).of(BLACK, **PB))
     add(box(.052, .05, .006, .002).move(x, y + .018, BZ + .026).of('#b3211a', .55, 0, .6))
     for s in (-1, 1):  # bracket that wraps the upright, with its pin
-        add(box(.005, .15, .11, .002).move(x + s * (S / 2 + .004), y - .06, UZ + .01).of('#2a2b2e', .45, .4, .6))
+        add(box(.005, .15, .11, .002).move(x + s * (S / 2 + .004), y - .06, UZ + .01).of('#2a2b2e', .45, .4, .3))
     add(rod(.0078, .1, .001, 14, axis='x').move(x, y - .11, UZ + .02).of(STEEL, .3, 1))
     add(lathe([(.013, 0), (.0145, .003), (.0145, .016), (.011, .02), (0, .02)], 18, angle=40).rz(-k * PI / 2).move(x + k * .04, y - .11, UZ + .02).of('#b3211a', .5, 0, .4))
     # plates that carry the pull-up bar out in front
@@ -76,10 +76,10 @@ for a, b, k in marks:
     bar += [shaft(a, b, k), shaft(-b, -a, k)]
 for k in (-1, 1):
     pr = [(.0135, .738), (.034, .738), (.0365, .7405), (.0365, .7675), (.034, .77), (.0245, .77)]
-    for x in np.arange(.79, 1.13, .022):
+    for x in np.arange(.8, 1.13, .04):
         pr += [(.0245, x), (.0238, x + .0012), (.0238, x + .0032), (.0245, x + .0044)]
     pr += [(.0245, 1.146), (.023, 1.15), (.0175, 1.15), (.0165, 1.146), (0, 1.146)]
-    s = lathe(pr, 24, angle=25).rz(-PI / 2)
+    s = lathe(pr, 20, angle=25).rz(-PI / 2)
     bar.append((s if k > 0 else s.ry(PI)).of('#c0c2c4', .24, 1, .1))
     bar.append((rod(.0162, .003, .0008, 20, axis='x').move(1.1475, 0, 0) if k > 0 else rod(.0162, .003, .0008, 20, axis='x').move(-1.1475, 0, 0)).of('#b3211a', .5))
 
@@ -94,7 +94,8 @@ def plate(name, rad, w, tint):
     q.append(face.uv(lambda P, N: cell(name, np.stack([P[..., 0] / R / 2 + .5, -P[..., 2] / R / 2 + .5], -1))).of('#ffffff', .72, 0, 1, 'label'))
     q.append(lathe([(.052, -h + .006), (R, -h + .006)], 48, angle=40).of(tint, .72, 0, 1))
     hub = [(.0255, h - .001), (.0265, h), (.045, h), (.0475, h - .002), (.049, h - .0062), (.053, h - .0062)]
-    q.append(lathe([(r, -y) for r, y in hub[::-1]] + hub[:1], 32, angle=30).of('#b5b7ba', .3, 1))
+    q.append(lathe([(r, -y) for r, y in hub[::-1]], 32, angle=30).face(0, -1, 0).of('#b5b7ba', .3, 1))
+    q.append(lathe([(.0255, -h + .001), (.0255, h - .001)], 24).of('#b5b7ba', .3, 1))
     q.append(lathe(hub[::-1], 32, angle=30).of('#b5b7ba', .3, 1))
     # letters read upright when the plate hangs on the bar: up is +y, and seen from +x right is -z
     M = np.array([[0, 1., 0], [0, 0, -1.], [-1., 0, 0]])
@@ -117,17 +118,16 @@ def iron(x, y, z):
         d = np.minimum(d, np.linalg.norm(p - a - t * u, axis=-1))
     r = np.sqrt(x ** 2 + ((y + .166) / .985) ** 2 + z ** 2)
     g = melt(r - .1, d - .0162, .022)
-    floor = -(y + .263)
-    return np.maximum(g, floor + 0 * g) + 0
-bell = [field(iron, (-.112, -.27, -.112), (.112, .034, .112), .0062, ratio=.55).of('#1b1c1e', .6, .35, 1.6)]
-bell.append(lathe([(.0385, -.2645), (.041, -.2645), (.0425, -.262), (0, -.262)][:3], 24).of('#111213', .9))
-bell.append(lathe([(0, -.2646), (.044, -.2646)], 24).face(0, -1, 0).of('#0e0f10', .95, 0, .6))
+    foot = np.maximum(np.sqrt(x ** 2 + z ** 2) - .057, y + .205)
+    g = melt(g, foot, .03)
+    return -melt(-g, y + .263, .012)  # cut flat, with a soft edge
+bell = [field(iron, (-.112, -.27, -.112), (.112, .034, .112), .005, ratio=.7).of('#1b1c1e', .6, .35, 1.6)]
 def patch(u, v):
     a, b = (u - .5) * .98, (v - .5) * .52
-    r = .1006
+    r = .1009
     return (r * math.sin(a) * math.cos(b), -.166 + r * .985 * math.sin(b), r * math.cos(a) * math.cos(b))
 lab = grid(patch, 14, 8).face(0, 0, 1)
-bell.append(lab.uv(lambda P, N: cell('kb', np.stack([np.arctan2(P[..., 0], P[..., 2]) / .98 + .5, np.arcsin(((P[..., 1] + .166) / .985 / .1006).clip(-1, 1)) / .52 + .5], -1).clip(0, 1))).of('#ffffff', .6, .2, 1.4, 'label'))
+bell.append(lab.uv(lambda P, N: cell('kb', np.stack([np.arctan2(P[..., 0], P[..., 2]) / .98 + .5, np.arcsin(((P[..., 1] + .166) / .985 / .1009).clip(-1, 1)) / .52 + .5], -1).clip(0, 1))).of('#ffffff', .6, .35, 1.6, 'label').lit(.97))
 for k in (-1, 1):  # colour bands low on the horns
     i = 6 if k < 0 else len(H) - 7
     d = H[i + 1] - H[i - 1]

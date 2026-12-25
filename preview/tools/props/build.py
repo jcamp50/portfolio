@@ -79,7 +79,7 @@ def build(name):
         for mat in dict.fromkeys(p.mat for p in parts):
             V, NN, UU, TT, C, SS, even, n = [], [], [], [], [], [], [], 0
             for p in (p for p in parts if p.mat == mat):
-                P, N, U, T = unique(p)
+                P, N, U, T = unique(p if hasattr(p, 'ao') else kit.split(p, .1))  # long pieces need corners along the way to carry shading
                 V.append(P); NN.append(N); UU.append(U); TT.append(T + n)
                 C.append(np.tile([*p.tint, round(p.rough * 255)], (len(P), 1)))
                 SS.append(np.tile([round(p.metal * 255), round(p.grain * 255)], (len(P), 1)))
