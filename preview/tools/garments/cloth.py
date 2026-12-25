@@ -348,7 +348,7 @@ def poses():
     return d['bones'], [{k: np.array(v).reshape(4, 4).T for k, v in f.items()} for f in d['frames']]
 
 
-def body(m, legs=0., torso=0., hip=0., shoe=0., build=0., waist=0., fore=0.):
+def body(m, legs=0., torso=0., hip=0., shoe=0., build=0., waist=0., fore=0., shod=False):
     """The hidden mannequin the clothes hang on: the robot's frame, grown at the chest, waist, seat, thighs and forearms.
 
     Rounded cones (a, b, ra, rb), ellipsoid-ish torso rows (centre, half sizes). Returns arrays for the SDF."""
@@ -361,6 +361,10 @@ def body(m, legs=0., torso=0., hip=0., shoe=0., build=0., waist=0., fore=0.):
                   (P('chest', .05 * k, .24, -.005), P('ua' + s, -.01 * k, .004, 0), .052 + build * .5, .047 + build * .7),
                   (P('th' + s, 0, -.02, 0), P('th' + s, 0, -.4, 0), .082 + legs, .062 + legs * .6), (P('sh' + s, 0, 0, 0), P('sh' + s, 0, -.36, 0), .06 + legs * .6, .046 + legs * .4),
                   (P('ft' + s, 0, -.02, -.055), P('ft' + s, 0, -.028, .14), .046, .036), (P('ft' + s, 0, .03, -.03), P('ft' + s, 0, -.02, .04), .046, .044)]
+        if shod:  # as big as the biggest shoe in the closet, turned out like the shoes are
+            Q = lambda x, y, z, a=.09 * k: P('ft' + s, x * np.cos(a) + z * np.sin(a), y - .08, z * np.cos(a) - x * np.sin(a))
+            cones += [(Q(x, .045, -.046), Q(x, .042, .168), .044, .041) for x in (-.02, .02)]
+            cones += [(Q(0, .092, -.04), Q(0, .1, .045), .046, .048), (Q(0, .1, .045), Q(0, .045, .16), .048, .042)]
     cones += [(P('neck', 0, -.05, 0), P('neck', 0, .1, .005), .05, .046)]
     A = np.array([np.r_[a, b, ra, rb] for a, b, ra, rb in cones])
     # torso as a stack of superellipse slices, in the hips/chest frame (both upright here)

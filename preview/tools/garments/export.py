@@ -121,7 +121,7 @@ def weights_pants(G, X, m, idx):
     y, x = X[:, 1], X[:, 0]
     h = smooth(.76, .98, y)
     side = smooth(-.035, .035, x)
-    leg = np.where(y < .7, (x > 0) * 1., side)
+    leg = np.where(y < .7, (x > 0) * 1. if G.get('left') is None else G['left'], side)
     for s, k in (('L', 1), ('R', -1)):
         t = (leg if k > 0 else 1 - leg) * (1 - h)
         M = np.linalg.inv(m['sh' + s])
@@ -144,18 +144,110 @@ def relax_weights(W, T, it=6):
     return W
 
 
+SHOES = ('tokuten', 'gel', 'gat', 'nb', 'penny', 'clog')
+
+
+def left_leg(names, piece, mp, n):
+    """Which points belong to the left leg, by pattern piece: baggy hems cross the middle."""
+    a = np.zeros(n)
+    a[mp[np.isin(piece, [i for i, s in enumerate(names) if s.endswith('L')])]] = 1
+    return a
+
+
+def clear_shoes(X, T, m, names, piece, mp, gap=.0045, steps=400):
+    """Lift trouser hems off every shoe in the closet, so that none of them comes through the cloth."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, grey_closing, map_coordinates
+    from scipy.sparse import csr_matrix, triu
+    h = .002
+    lo, n = np.array([-.075, -.02, -.12]), (76, 120, 180)
+    gx, gz = np.meshgrid(lo[0] + h * np.arange(n[0]), lo[2] + h * np.arange(n[2]), indexing='ij')
+    top = np.full(gx.shape, -1.)
+    for s in SHOES:  # the highest point of any shoe over each spot of the floor
+        d = np.load(f'/tmp/g/{s}.npz')
+        V = d['X'][d['T']]
+        a = np.random.default_rng(1).dirichlet((1, 1, 1), (len(V), 24))
+        P = np.vstack([d['X'], np.einsum('fsk,fkc->fsc', a, V).reshape(-1, 3)])
+        i, k = ((P[:, [0, 2]] - lo[[0, 2]]) / h).round().astype(int).T
+        ok = (i >= 0) & (i < n[0]) & (k >= 0) & (k < n[2])
+        np.maximum.at(top, (i[ok], k[ok]), P[ok, 1])
+    top = grey_closing(top, (25, 25))  # the foot fills the opening
+    solid = lo[1] + h * np.arange(n[1])[None, :, None] < top[:, None, :]
+    sd = gaussian_filter((distance_transform_edt(~solid) - distance_transform_edt(solid)) * h, 1.5)
+    grad = np.stack(np.gradient(sd, h), -1)
+    fold = np.zeros(len(X), bool)
+    fold[mp[np.isin(piece, [i for i, s in enumerate(names) if s.startswith('fold')])]] = True
+    fold[mp[np.isin(piece, [i for i, s in enumerate(names) if not s.startswith('fold')])]] = False  # only the turned-in side
+    C = T[~fold[T].any(1)]
+    out = np.unique(C)
+    ride = out[cKDTree(X[out]).query(X[fold])[1]]  # it rides on the cloth outside it
+    A = csr_matrix((np.ones(len(C) * 3), (C.ravel(), C[:, [1, 2, 0]].ravel())), (len(X),) * 2)
+    A = ((A + A.T) > 0).astype(float)
+    far = [(A, .5)]  # springs to the next points along the cloth keep its size, longer ones its shape
+    B = A
+    for k in (.2, .1):
+        B = ((B @ A) > 0).astype(float)
+        far.append((B, k))
+    spr = []
+    for M, k in far:
+        e = np.stack(triu(M, 1).nonzero(), 1)
+        e = e[X[e].max(1)[:, 1] < .34]
+        spr.append((e, np.linalg.norm(X[e[:, 0]] - X[e[:, 1]], axis=1), k))
+    free = smooth(.32, .24, X[:, 1])[:, None]  # above the shins nothing moves
+    X0, X = X, X.copy()
+    left, frames = left_leg(names, piece, mp, len(X)) * 2 - 1, []
+    for s, k in (('L', 1), ('R', -1)):
+        a = .09 * k
+        M = m['ft' + s] @ np.array([[np.cos(a), 0, np.sin(a), 0], [0, 1, 0, 0], [-np.sin(a), 0, np.cos(a), 0], [0, 0, 0, 1]]) @ np.diag([1.04 * -k, 1.04, 1.04, 1])  # shoes are modelled for the right foot
+        frames.append((s, np.where((left == k) & (X[:, 1] < .3) & ~fold)[0], M, np.linalg.inv(M)))
+
+    def depth(I, near):
+        c = ((X[near] @ I[:3, :3].T + I[:3, 3] + [0, .08, 0] - lo) / h).T
+        return map_coordinates(sd, c, order=1, cval=1), c
+    for s, near, M, I in frames:
+        print('hem', s, 'was', round(-depth(I, near)[0].min() * 1000, 1), 'mm inside a shoe')
+    for it in range(steps):
+        for e, L, k in spr:
+            d = X[e[:, 1]] - X[e[:, 0]]
+            n = np.linalg.norm(d, axis=1) + 1e-9
+            d *= ((n - L) / n * .5 * k)[:, None]
+            D = np.stack([np.bincount(e[:, 0], d[:, c], len(X)) - np.bincount(e[:, 1], d[:, c], len(X)) for c in range(3)], 1)
+            X += D * free / np.maximum(np.bincount(e.ravel(), minlength=len(X)), 1)[:, None] * 1.6
+        for s, near, M, I in frames:
+            v, c = depth(I, near)
+            g = np.stack([map_coordinates(grad[..., j], c, order=1) for j in range(3)], 1)
+            g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-6
+            push = np.clip(gap - v, 0, .002 if it < steps - 20 else .01)  # slowly, so the cloth can follow
+            X[near] += (g * push[:, None]) @ M[:3, :3].T / 1.04 * free[near]
+        X[:, 1] = np.maximum(X[:, 1], np.minimum(X0[:, 1], .004))
+    n0, n1, off = normals(X0, C)[ride], normals(X, C)[ride], X0[fold] - X0[ride]
+    dn = (off * n0).sum(1, keepdims=True)
+    side = off - dn * n0
+    c, v = (n0 * n1).sum(1, keepdims=True), np.cross(n0, n1)  # turn the offset the way the cloth turned
+    side = side + np.cross(v, side) + np.cross(v, np.cross(v, side)) / np.maximum(1 + c, .2)
+    X[fold] = X[ride] + dn * n1 + side
+    for s, near, M, I in frames:
+        print('hem', s, 'now', round(-depth(I, near)[0].min() * 1000, 1))
+    e, L, _ = spr[0]
+    print('stretch', np.percentile(np.linalg.norm(X[e[:, 0]] - X[e[:, 1]], axis=1) / L, (1, 50, 99)).round(2))
+    return X
+
+
 def main(id, src, kind, **meta):
     d = np.load(src)
     X, T, uv, tri, mp, piece = (d[k] for k in ('X', 'T', 'uv', 'tri', 'map', 'piece'))
     bones, fr = poses()
     m, idx = fr[-1], {b: i for i, b in enumerate(bones)}
+    if id in ('fairfax',):  # long enough to rest on the shoes
+        X = clear_shoes(X, T, m, [str(s) for s in d['names']], piece, mp)
     N = normals(X, T)
     A, S, c = body(m, legs=-.02 if kind == 'pants' else 0)
     cones = [(a[:3], a[3:6], a[6], a[7]) for a in A] + [((0, S[i, 0], c[2]), (0, S[i + 6, 0], c[2]), S[i, 2], S[i + 6, 2]) for i in range(0, len(S) - 6, 6)]
     ao = occlusion(X, N, T, cones)
     names = [str(s) for s in d['names']]
     G = dict(map=mp, piece=piece, sleeveL=[i for i, s in enumerate(names) if s.startswith(('sleeve', 'cuff', 'foldsleeve')) and s.endswith('L')], sleeveR=[i for i, s in enumerate(names) if s.startswith(('sleeve', 'cuff', 'foldsleeve')) and s.endswith('R')], bodyp=[i for i, s in enumerate(names) if not s.startswith(('sleeve', 'cuff', 'foldsleeve'))])
-    if kind == 'pants':  # tuck the seat in a little so shirts lie over it
+    if kind == 'pants':
+        G['left'] = left_leg(names, piece, mp, len(X))
+        # tuck the seat in a little so shirts lie over it
         f = smooth(.80, .92, X[:, 1])[:, None] * .055
         X = X * (1 - f * [1, 0, 1])
     W = relax_weights(weights_pants(G, X, m, idx) if kind == 'pants' else over_pants(weights_top(G, X, m, idx), G, X, m, idx), T)

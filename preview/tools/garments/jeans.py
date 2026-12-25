@@ -1,6 +1,6 @@
 """Trousers: four panels (front and back per leg), waist pinned to the hips, hems resting on the shoes.
 
-python jeans.py fairfax | graph | sweats | cargo | shorts"""
+python jeans.py fairfax | graph | sweats | cargo | shorts [out.npz]"""
 import sys
 import numpy as np
 from cloth import *
@@ -74,7 +74,7 @@ def jeans(h, st):
 def run(st, h1=.017, h2=.0085):
     s = STYLES[st]
     _, fr = poses()
-    b = body(fr[-1], legs=.006, torso=-.004, hip=.006)
+    b = body(fr[-1], legs=.006, torso=-.004, hip=.006, shod=st == 'fairfax')
     bodyof = lambda t: b
     out = []
 
@@ -129,5 +129,5 @@ if __name__ == '__main__':
         if st == 'cargo':
             pockets(F)
         strip(F, 'fold', hems, [(0, 0), (-.0015, -.001), (0, -.003), (.015, -.0035), (.028, -.0035)])
-    save(f'/tmp/g/{st}.npz', F)
+    save(sys.argv[2] if len(sys.argv) > 2 else f'/tmp/g/{st}.npz', F)
     print(len(F.X), len(F.T))
