@@ -1216,7 +1216,9 @@ def moto():
 
 
 def shirt():
+    from shirt import OPEN, LEN, DIP
     S = Sheet('shirt')
+    Y, E, U = -OPEN - .024, -LEN - DIP, -OPEN + .062  # first closed button, bottom edge, the undone button
     S.rgb = np.full((S.px, S.px, 3), 250., np.float32)
     shade = (178, 182, 192)
     wrinkles(S, .8, 110, 210, 30, .9, .8, 1.5)  # pressed, then worn for a while: a few soft ones
@@ -1238,29 +1240,29 @@ def shirt():
             S.seam('sleeve' + z, e, .007)
     # button stand
     for x, z in ((.0165, 'L'), (-.0165, 'R')):
-        S.line('front', np.array([(x, -.25), (x, -.785)]), 1.8, -1.5, blur=1, color=shade, alpha=.9)
-        S.line('front', np.array([(x * .72, -.25), (x * .72, -.785)]), **st)
+        S.line('front', np.array([(x, Y + .012), (x, E)]), 1.8, -1.5, blur=1, color=shade, alpha=.9)
+        S.line('front', np.array([(x * .72, Y + .012), (x * .72, E)]), **st)
         e = S.inset('front', 'neck' + z, .031)  # above the last closed button the two sides fall apart
-        e = e[(e[:, 1] < -.06) & (e[:, 1] > -.2)]
+        e = e[(e[:, 1] < -.06) & (e[:, 1] > Y + .05)]
         e = e[np.argsort(-e[:, 1])]
-        e = curve_(np.vstack([e[::3], [(x, -.262)]]))
+        e = curve_(np.vstack([e[::3], [(x, Y)]]))
         S.line('front', e, 1.8, -1.5, blur=1, color=shade, alpha=.9)
         S.line('front', S.inset('front', 'neck' + z, .004), **st)
-    S.line('front', np.array([(0, -.25), (0, -.785)]), 32, .5, blur=1.6)
+    S.line('front', np.array([(0, Y + .012), (0, E)]), 32, .5, blur=1.6)
     e = S.inset('front', 'neckL', .0165)
-    k = np.argmin(abs(e[:, 1] + .19))
+    k = np.argmin(abs(e[:, 1] - U))
     d = (e[k + 1] - e[k - 1]) / np.linalg.norm(e[k + 1] - e[k - 1]) * .0085
     S.line('front', np.array([e[k] - d, e[k] + d]), 3, .5, blur=.8, color=(196, 199, 208), alpha=.9)  # the empty buttonhole
     S.line('front', np.array([e[k] - d * .85, e[k] + d * .85]), 1, -1.4, blur=.5, color=(120, 122, 132), alpha=.9)
     e = S.inset('front', 'neckR', .0165)
-    for y in np.arange(-.19, -.70, -.088):
-        o = np.array([(0, y), (1e-4, y)]) if y < -.25 else e[np.argmin(abs(e[:, 1] - y))] + np.array([(0, 0), (1e-4, 0)])
+    for y in (U, *np.arange(Y, E + .03, -.088)):
+        o = np.array([(0, y), (1e-4, y)]) if y < U else e[np.argmin(abs(e[:, 1] - y))] + np.array([(0, 0), (1e-4, 0)])
         S.line('front', o - [0, .0008], 13, 0, blur=1.2, color=(150, 152, 162), alpha=.9)
         S.line('front', o, 11, 1.7, blur=.6, color=(226, 222, 212), alpha=1)
         S.line('front', o, 7, -.5, blur=.6, color=(212, 207, 196), alpha=.8)
         for dx, dy in ((-.0012, .0012), (.0012, .0012), (-.0012, -.0012), (.0012, -.0012)):
             S.line('front', o + [dx, dy], 1.4, -1., blur=.4, color=(120, 118, 114), alpha=.9)
-    a = np.array([(.072, -.205), (.178, -.205), (.178, -.312), (.125, -.330), (.072, -.312), (.072, -.205)])  # chest pocket
+    a = np.array([(.066, -.2), (.164, -.2), (.164, -.3), (.115, -.317), (.066, -.3), (.066, -.2)])  # chest pocket
     im = Image.new('L', (S.px, S.px))
     ImageDraw.Draw(im).polygon([tuple(v) for v in S.p('front', a)], fill=255)
     S.h += gaussian_filter(np.asarray(im, np.float32) / 255, 1.2) * 1.2
@@ -1281,7 +1283,7 @@ def shirt():
         S.line('collar', np.array([(x, .038), (x, .078)]), **st)
     S.line('front', np.concatenate([a, a[:1]]), 2, -1, blur=1, color=shade, alpha=.7)
     for d in (-.0165, .0165):  # the placket is drawn up along its stitching
-        for y in np.arange(-.265, -.77, -.0075):
+        for y in np.arange(Y - .003, E + .015, -.0075):
             S.line('front', np.array([(d * .8, y), (d * .35, y + .001)]), 2.2, .35, blur=1.6)
     worn(S, (255, 255, 255), (206, 209, 218), .2, .5)
     S.rgb = S.rgb.clip(0, 255)

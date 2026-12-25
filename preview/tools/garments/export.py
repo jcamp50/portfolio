@@ -10,7 +10,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 from cloth import poses, body
 from look import normals, raster
-from shirt import TUCK
+from shirt import BACK, CH, TUCK
 
 OUT = Path(__file__).resolve().parents[2] / 'standin' / 'wear'
 smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(v) - a) / (b - a), 0, 1))
@@ -257,7 +257,7 @@ def main(id, src, kind, **meta):
         L = json.load(open('/tmp/g/shirt.layout.json'))
         assert L['names'] == names
         off, size = np.array(L['off']), L['size']
-        e = X[mp[(piece == names.index('front')) & (abs(uv[:, 1] - TUCK) < 1e-4) & (uv[:, 0] > .017) & (uv[:, 0] < .166)]]
+        e = X[mp[(abs(uv[:, 1] - TUCK) < 1e-4) & ((piece == names.index('front')) & (uv[:, 0] > .017) | (piece == names.index('back')) & (uv[:, 0] > CH - BACK - .001))]]
         t = smooth(.11, .025, cKDTree(e).query(X)[0])[:, None]  # cloth held by the waistband goes where the hips go
         W = W * (1 - t) + t * (np.arange(W.shape[1]) == idx['hips'])
     st = (uv + off[piece]) / size
