@@ -1219,8 +1219,7 @@ def shirt():
     S = Sheet('shirt')
     S.rgb = np.full((S.px, S.px, 3), 250., np.float32)
     shade = (178, 182, 192)
-    wrinkles(S, .95, 95, 620, 30, .9, .9, 1.1)
-    wrinkles(S, .5, 40, 1500, 34, 0, 2, .7)
+    wrinkles(S, .8, 110, 210, 30, .9, .8, 1.5)  # pressed, then worn for a while: a few soft ones
     st = dict(width=.9, dash=(2.2, .8), height=-.5, color=shade, alpha=.75)
     for b in ('front', 'back'):
         for z in 'LR':
