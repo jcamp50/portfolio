@@ -6,7 +6,7 @@ Rb.wear('tops', 'tee'); Rb.wear('pants', 'fairfax'); Rb.wear('shoes', 'tokuten')
 
 /* One long set. The robot stays at the world origin and the set slides under it, so every pose can use world coordinates. */
 const MODES = { // x: where it is on the set, sx: shift in fractions of the screen, d: camera distance, h: look height, up: camera lift, yaw: which way it faces, m: phone framing
-  top: { x: 0, bg: '#bfbeba', sx: 0, d: 4.35, h: .95, yaw: -.12, m: { tall: 2.02 } }, work: { x: 4.6, bg: '#c8c3b8', sx: -.262, d: 3.8, h: .76, up: .5, yaw: .84, m: { tall: 1.62, h: .7, sx: -.07 } }, fit: { x: 9.2, bg: '#cfcdc8', sx: .16, d: 4.9, h: .97, yaw: .1, m: { tall: 2.06 } },
+  top: { x: 0, bg: '#bfbeba', sx: 0, d: 4.35, h: .95, yaw: -.12, m: { tall: 2.02 } }, work: { x: 4.6, bg: '#c8c3b8', sx: -.262, d: 3.8, h: .76, up: .5, yaw: .84, m: { tall: 1.72, h: .68, sx: -.07 } }, fit: { x: 9.2, bg: '#cfcdc8', sx: .16, d: 4.9, h: .97, yaw: .1, m: { tall: 2.06 } },
   sound: { x: 13.8, bg: '#1b1b1d', night: 1, sx: -.2, d: 4.9, h: .97, m: { tall: 2.2, h: 1 } }, gym: { x: 18.4, bg: '#b0b1ae', sx: .15, d: 6.2, h: 1.16, up: .3, m: { tall: 2.85, h: 1.14 } },
   pitch: { x: 23, bg: '#2f4a34', night: 1, sx: .15, d: 5.6, h: 1, m: { tall: 2.7, h: .98 } }, court: { x: 27.6, bg: '#c38a55', sx: -.01, d: 7.1, h: 1.42, yaw: 1.12, m: { tall: 3.55, h: 1.3, sx: -.15 } } };
 /* every visitor starts on a different sport. The order is drawn once per browser session, and the stations stand in that order so the next one is always next door */
@@ -14,7 +14,7 @@ const SPORTS = ['gym', 'pitch', 'court']; { let kept; try { kept = sessionStorag
   if (kept?.length === 3 && SPORTS.every(k => kept.includes(k))) SPORTS.splice(0, 3, ...kept); else for (let i = 2; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [SPORTS[i], SPORTS[j]] = [SPORTS[j], SPORTS[i]]; }
   try { sessionStorage.setItem('sports', SPORTS.join()); } catch { /* the order still holds until a reload */ } SPORTS.forEach((k, i) => MODES[k].x = 18.4 + i * 4.6); }
 const set = new T.Group(), G = {}; scene.add(set); for (const k in MODES) { G[k] = new T.Group(); G[k].position.x = MODES[k].x; set.add(G[k]); }
-let mode = 'top', W, H, phone, seen = true, sport = SPORTS[0], zone = 'top'; const view = { sx: 0, sy: 0, d: 4.35, h: .95, up: .16 };
+let mode = 'top', W, H, short, phone, seen = true, sport = SPORTS[0], zone = 'top'; const view = { sx: 0, sy: 0, d: 4.35, h: .95, up: .16, line: 0, lift: 0 };
 const secs = [...document.querySelectorAll('[data-m]')], links = [...document.querySelectorAll('header a')], END = document.querySelector('.end');
 const loc = (x, y, z) => Rb.root.localToWorld(V(x, y, z)), dir = (x, y, z) => V(x, y, z).applyQuaternion(Rb.root.quaternion);
 
@@ -57,10 +57,14 @@ addEventListener('wheel', e => { if (!fine || e.ctrlKey || Math.abs(e.deltaX) > 
   if (document.querySelector('dialog[open]')) return; if (!glide.on && n > lockT && tall(d)) return; e.preventDefault(); if (glide.on || n < lockT) { wAcc = 0; glide.tail = true; return; }
   if (glide.tail && gap < 150 && Math.abs(d) < was * 1.5 + 6) return; glide.tail = false; if (gap > 220 || wAcc * d < 0) wAcc = 0; wAcc += d; if (Math.abs(wAcc) > 24) { wAcc = 0; const i = here() + Math.sign(d); if (stops[i]) glideTo(i, d < 0); } }, { passive: false }); // the tail of a trackpad flick does not count as a second one
 addEventListener('keydown', e => { if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,dialog,.deck') || (e.key === ' ' && e.target.closest('button,a'))) return; const d = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key], to = e.key === 'Home' ? 0 : e.key === 'End' ? stops.length - 1 : d ? here() + d : null; if (to === null || (d && fine && tall(d))) return; e.preventDefault(); if (!glide.on && stops[to]) glideTo(to, d < 0); });
-document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; const i = stops.findIndex(s => '#' + s.id === a.hash); if (i < 0) return; e.preventDefault(); glideTo(i); });
+const burger = $('burger'), menu = v => { burger.setAttribute('aria-expanded', v); burger.setAttribute('aria-label', v ? 'Close menu' : 'Menu'); body.classList.toggle('menu', v); };
+burger.onclick = () => menu(!body.classList.contains('menu'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && body.classList.contains('menu')) { menu(false); burger.focus(); } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('header')) menu(false); });
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) menu(false); if (!a) return; const i = stops.findIndex(s => '#' + s.id === a.hash); if (i < 0) return; e.preventDefault(); glideTo(i); });
 document.querySelector('main').addEventListener('focusin', e => { const i = stops.indexOf(e.target.closest('section')); if (i >= 0 && i !== here() && !glide.on) glideTo(i); });
 addEventListener('scroll', onScroll, { passive: true });
-function size() { W = innerWidth; H = cv.clientHeight; phone = W <= 820; r.setPixelRatio(sharp()); crop(phone ? 0 : crop.x, crop.y, phone ? W : crop.w, crop.h); cam.aspect = W / H; inset = stops.map(s => s === END || !phone ? 0 : parseFloat(getComputedStyle(s).scrollMarginTop) || 0); inset[0] = 0; onScroll(); }
+function size() { W = innerWidth; H = cv.clientHeight; phone = W <= 820; r.setPixelRatio(sharp()); crop(phone ? 0 : crop.x, crop.y, phone ? W : crop.w, crop.h); cam.aspect = W / H; inset = stops.map(s => s === END || !phone ? 0 : parseFloat(getComputedStyle(s).scrollMarginTop) || 0); short = phone ? inset[1] / .47 : H; inset[0] = 0; view.line = 0; if (!phone) { body.style.removeProperty('--sh'); view.sy -= view.lift; view.lift = 0; } onScroll(); }
 addEventListener('resize', size);
 /* Only the part of the window that has something in it is drawn. Smoothing the edges of empty backdrop costs as much as drawing me.
    The canvas is only as big as the things on set and their shadows, and the camera is cropped to match, so every pixel stays where it was. */
@@ -483,16 +487,24 @@ function pace(ms) { const g = ms - ft, f = speed; if (!ft) { ft = ms; return; } 
   else { f.good += mean * 45 / 1000; f.from = 0; if (f.up && f.good > 3) f.up = false; if (was && f.good > (f.wait[mode] || 10)) { f.cut[mode]--; f.good = 0; f.up = true; resharp(); } } }
 function frame(ms) { requestAnimationFrame(frame); const t = ms / 1000, dt = clamp(t - last, .001, .05); last = t; if (!seen || document.hidden) { ft = 0; return; } pace(ms); step(t, dt); if (queue.length && t > .6) thumb(); else if (ahead.length && t > .6 && !queue.length) rehearse(); draw(dt); }
 const facing = c => ears.turn !== null ? ears.turn : mode === 'court' ? Math.atan2(RIM.x - roam.x, RIM.z) : mode === 'pitch' ? sb.yaw : c.yaw || 0;
+// Phones: the scene ends at a line with the text below it. The line moves at the same pace as the camera, and my shoes always stay above it while I am on my feet.
+const UPRIGHT = { tall: 2.06, h: .97 }, sole = V(); let drawn = 0;
+function footing(to, k) {
+  view.line += (to - view.line) * (view.line ? k : 1); if (Math.abs(to - view.line) < .5) view.line = to;
+  if (Math.abs(view.line - drawn) > .3 || (view.line === to && drawn !== to)) { drawn = view.line; body.style.setProperty('--sh', drawn.toFixed(1) + 'px'); }
+  cam.setViewOffset(W, H, -view.sx * W, view.sy * H, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const y = (1 - sole.set(0, 0, .24).project(cam).y) / 2 * H; view.lift = Math.max(0, y + 8 - view.line) / H * (1 - smooth(0, .5, seat.q)); view.sy += view.lift;
+}
 function step(t, dt) {
-  const c = MODES[mode]; let f = { sy: 0, up: .16, ...c }; if (phone) { const free = H * (mode === 'top' ? .66 : zone === 'sport' ? .64 : .47); f = { sx: 0, h: .93, up: .16, ...(c.up && { up: c.up }), ...c.m, d: c.m.tall * .92 * H / (free - 60) / .4617, sy: (H / 2 - (50 + free) / 2) / H }; } else if (dock.h) { const up = dock.h + (mode === 'work' ? 44 : 0); f.sy += up / 2 / H; f.d *= H / (H - up); } // keep my feet above the player
+  const c = MODES[mode]; let f = { sy: 0, up: .16, ...c }; if (phone) { const free = short * (mode === 'top' ? .66 : zone === 'sport' ? .64 : .47), m = mode === 'work' && seat.q < .3 ? UPRIGHT : { ...(c.up && { up: c.up }), ...c.m }; f = { sx: 0, h: .93, up: .16, ...m, d: m.tall * .92 * H / (free - 60) / .4617, sy: (H / 2 - (50 + free) / 2) / H, line: free }; } else if (dock.h) { const up = dock.h + (mode === 'work' ? 44 : 0); f.sy += up / 2 / H; f.d *= H / (H - up); } // keep my feet above the player
   let p; strike = Math.max(0, strike - dt); if (strike && !wasStrike) pz = (pz + 1) % POSES.length; wasStrike = !!strike;
   settleIn(dt); if (seat.q > 0 && seat.q < 1) p = perch(t); else if (trip.on) { p = walk(dt); if (sb.run && mode === 'pitch') Object.assign(p, { nx: .3, Lz: .3, Rz: .3, wx: .13, hy: p.hy - .02 }); } if (arriving) veil();
   if (mode === 'work' && (trip.on || seat.q < .3) && !calm) { f.h = Math.max(f.h, 1.02); f.d *= 1.16; } // stay wide until I sit down
   const near = y => y + Math.round((spin - y) / (2 * PI)) * 2 * PI, sp = Math.hypot(trip.v.x, trip.v.z), face = trip.on && trip.u < .82 && sp > .2; if (mode !== 'top' && mode !== 'fit') spinT = Math.round(spinT / (2 * PI)) * 2 * PI; const yaw = face ? near(Math.atan2(trip.v.x, trip.v.z)) : seat.q > 0 ? near(MODES.work.yaw) : trip.on ? near(facing(c)) : spinT + facing(c); spin += (yaw - spin) * (1 - Math.exp(-(trip.on ? 11 : 7) * dt)); Rb.root.rotation.y = spin; Rb.root.updateMatrixWorld(true);
-  const k = 1 - Math.exp(-4.5 * dt), k2 = trip.on ? 1 - Math.exp(-2.6 * dt) : k; for (const n of ['sx', 'sy', 'd', 'h', 'up']) view[n] += (f[n] - view[n]) * k2; C.x += (c.x - C.x) * (1 - Math.exp(-4 * dt)); C.x = clamp(C.x, P.x - .7, P.x + (view.sx < -.1 ? .25 : .7)); if (Math.abs(c.x - C.x) < .001) C.x = c.x;
+  const k = 1 - Math.exp(-4.5 * dt), k2 = trip.on && !phone ? 1 - Math.exp(-2.6 * dt) : k; view.sy -= view.lift; for (const n of ['sx', 'sy', 'd', 'h', 'up']) view[n] += (f[n] - view[n]) * k2; view.lift = 0; C.x += (c.x - C.x) * (1 - Math.exp(-4 * dt)); const lag = phone ? clamp(view.d * .231 * cam.aspect - .42, .1, .7) : .7; C.x = clamp(C.x, P.x - lag, P.x + (view.sx < -.1 ? Math.min(.25, lag) : lag)); // on a phone, keep all of me in the picture if (Math.abs(c.x - C.x) < .001) C.x = c.x;
   set.position.set(-P.x, 0, -P.z); for (const g in G) G[g].visible = Math.abs(MODES[g].x - C.x) < 4.3; set.updateMatrixWorld(true);
   const fitD = phone ? view.d : view.d * Math.max(1, 1.25 / cam.aspect * .8), ox = C.x - P.x;
-  cam.position.set(ox, view.h + view.up, fitD - P.z); cam.lookAt(ox, view.h, -P.z); cam.setViewOffset(W, H, -view.sx * W, view.sy * H, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  cam.position.set(ox, view.h + view.up, fitD - P.z); cam.lookAt(ox, view.h, -P.z); if (phone) footing(f.line, k); cam.setViewOffset(W, H, -view.sx * W, view.sy * H, W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   if (!p) { if (ears.act === 'grab') p = idle(t); else if (mode === 'sound') p = Au.on && ears.amp && !ears.act ? Object.assign({ rate: 16 }, Mv.move(Au.song, Au.beat())) : { ...idle(t), nx: .1 + Math.sin(t * 2.4) * .05 }; else if (mode === 'gym') p = gym(dt, t); else if (mode === 'pitch') p = pitch(dt, t); else if (mode === 'court') p = court(dt, t); else if (mode === 'work') p = desk(dt, t); else { p = idle(t); if (strike && mode === 'fit') Object.assign(p, POSES[pz]()); } }
   const beat = Au.on ? Math.exp(-(Au.beat() % 1) * 4) : 0; if (beat && mode !== 'sound') { p.nx = (p.nx || 0) + beat * .13; p.cx = (p.cx || 0) + beat * .025; p.hy = (p.hy || 0) - beat * .01; }
   p = chairHand(gear(dt, p)); drop(dt); Rb.pose(p, dt, p.rate || 7); p.after?.(); if (mode === 'pitch' && trip.on && sb.s === 'idle') { sb.live = false; const g = (gait / (2 * PI) + (KICK > 0 ? .5 : 0)) % 1, w = dir(KICK * .07, 0, .32 + .75 * g * (1 - g) * smooth(0, .15, trip.u) * smooth(1, .75, trip.u)), to = V(P.x - MODES.pitch.x + w.x, FL, P.z + w.z); if (ball.position.distanceTo(to) < 1.1) { const k = Math.min(1, dt * 11); roll(ball.position, V(mix(ball.position.x, to.x, k), FL, mix(ball.position.z, to.z, k))); } } // knock it ahead with the strong foot each stride
