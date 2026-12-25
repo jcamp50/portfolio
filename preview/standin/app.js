@@ -96,8 +96,16 @@ const pick = () => { ray.setFromCamera(new T.Vector2(ptr.x, ptr.y), cam); let be
 const aimPtr = e => { ptr.x = e.clientX / W * 2 - 1; ptr.y = 1 - e.clientY / H * 2; };
 addEventListener('pointermove', e => { aimPtr(e); ptr.on = e.pointerType === 'mouse' || !!drag; if (!drag) { if (e.target === cv && e.pointerType === 'mouse') { hot = trip.on && !trip.stroll ? null : pick(); cv.style.cursor = hot || mode === 'pitch' || mode === 'court' ? 'pointer' : mode === 'top' || mode === 'fit' ? 'grab' : ''; } else hot = null; return; }
   const dx = e.clientX - drag.x; if (Math.abs(dx) > 8) drag.moved = true; if (mode === 'top' || mode === 'fit') spinT = drag.s + dx * .009; else if (zone === 'sport' && Math.abs(dx) > (e.pointerType === 'mouse' ? 110 : 56)) { if (hp.s === 'load') hp.s = 'drib'; drag = null; turn(dx < 0 ? 1 : -1); } });
-cv.addEventListener('pointerdown', e => { aimPtr(e); drag = { x: e.clientX, s: spinT, moved: false }; ptr.on = true; still = 0; if (mode === 'court') aimShot(); if (mode === 'pitch') touchBall(); });
-addEventListener('pointerup', e => { if (drag && !drag.moved && e.target === cv) { aimPtr(e); const h = pick(); if (h) h.fn(); else if (mode === 'gym') use(['bar', 'bell', 'pull'][gy.n++ % 3]); } drag = null; letFly(); }); addEventListener('pointercancel', () => { drag = null; letFly(); });
+// on the pitch and the court the whole screen plays, apart from the header line, the arrows and other controls
+const field = e => zone === 'sport' && mode !== 'gym' && !e.target.closest?.('button,a,input,textarea,.sw,.end,dialog,#sp,#bar,#nav');
+document.addEventListener('pointerdown', e => {
+  if (e.button || body.classList.contains('menu') || (e.target !== cv && !field(e))) return;
+  aimPtr(e); drag = { x: e.clientX, s: spinT, moved: false, tap: mode === 'pitch' && sb.s === 'idle' && e.pointerType === 'touch' }; ptr.on = true; still = 0;
+  if (mode === 'court') aimShot(); if (mode === 'pitch' && !drag.tap) touchBall(); // a finger may be about to scroll, so keep ups only begin once it lifts
+}, true);
+body.addEventListener('touchmove', e => { if (hp.s === 'load' && hp.t > .15 && e.cancelable) e.preventDefault(); }, { passive: false }); // holding a shot does not scroll the page
+document.addEventListener('contextmenu', e => { if (hp.s === 'load') e.preventDefault(); });
+addEventListener('pointerup', e => { if (drag && !drag.moved && e.target === cv) { aimPtr(e); const h = pick(); if (h) h.fn(); else if (mode === 'gym') use(['bar', 'bell', 'pull'][gy.n++ % 3]); } if (drag?.tap && !drag.moved) touchBall(); drag = null; letFly(); }); addEventListener('pointercancel', () => { drag = null; if (hp.s === 'load') hp.s = 'drib'; });
 function wiggle(dt, t) { still += dt; if (!hot && phone && !gy.act && (!trip.on || trip.stroll)) { const own = HIT.filter(h => h.m === mode && h.obj?.visible); if (own.length && still > 4) { still = 0; nudge = { h: own[Math.random() * own.length | 0], t: .9 }; } } if (nudge && (nudge.t -= dt) < 0) nudge = null; for (const h of HIT) if (h.obj && h.m === mode) { const on = h === hot || h === nudge?.h, w = on && !calm ? Math.sin(t * 9) * (h.amp || .06) : 0; h.obj.rotation.z += (h.r + w - h.obj.rotation.z) * Math.min(1, dt * 14); } }
 // the same things from a keyboard
 $('act').addEventListener('keydown', e => { if ((e.key !== ' ' && e.key !== 'Enter') || e.repeat) return; e.preventDefault(); mode === 'court' ? aimShot() : mode === 'pitch' ? touchBall() : use(['bar', 'bell', 'pull'][gy.n++ % 3]); }); $('act').addEventListener('keyup', () => letFly()); $('act').addEventListener('blur', () => letFly());
