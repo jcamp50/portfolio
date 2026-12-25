@@ -11,16 +11,18 @@ const root = join(here, 'standin');
 const port = Number(process.env.PORT) || 4321;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
-// Real songs need the keys in .env.local. Without them the page keeps its sample songs.
+// Real songs and photo emails need the keys in .env.local. Without them the page keeps its sample songs and says email is off.
 const keys = await readFile(join(here, '../.env.local'), 'utf8').catch(() => '');
-for (const [, key, value] of keys.matchAll(/^\s*(SPOTIFY_\w+)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
+for (const [, key, value] of keys.matchAll(/^\s*((?:SPOTIFY|RESEND)_\w+|(?:FROM|TO)_EMAIL)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
 const { handleSongs } = await import('../lib/songs-api.mjs').catch(() => ({}));
+const { handleFit } = await import('../lib/fit-api.mjs').catch(() => ({}));
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  if (handleSongs && path.startsWith('/api/songs')) {
+  const handle = path.startsWith('/api/songs') ? handleSongs : path === '/api/fit' ? handleFit : null;
+  if (handle) {
     const post = req.method === 'POST';
-    const answer = await handleSongs(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, ...(post && { body: Readable.toWeb(req), duplex: 'half' }) }));
+    const answer = await handle(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, ...(post && { body: Readable.toWeb(req), duplex: 'half' }) }));
     res.writeHead(answer.status, { ...Object.fromEntries(answer.headers), 'cache-control': 'no-store' }).end(await answer.text());
     return;
   }
