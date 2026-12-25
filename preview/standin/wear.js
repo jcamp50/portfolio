@@ -13,7 +13,15 @@ const FABRIC = {
   rib: h => { each(h, x => Math.sin(x / N * Math.PI * 2 * 16) * 1.5); return grain(4, .3, h); },
   // steep diagonal cords crossed by the weft, with slubs
   twill: h => { each(h, (x, y) => { const q = ((x + y) % 16) / 16; return Math.sin(q * Math.PI) * .9 + ((y % 8) < 4 ? .12 : 0); }); grain(4, .5, h); return grain(32, .5, h); },
-  fleece: h => { grain(2, .7, h); grain(4, .8, h); grain(16, .5, h); return h; }
+  fleece: h => { grain(2, .7, h); grain(4, .8, h); grain(16, .5, h); return h; },
+  // jersey cloth with rows of small holes
+  mesh: h => { each(h, (x, y) => { const r = Math.floor(y / 16) % 2 * 8, d = Math.hypot((x + r) % 16 - 8, (y % 16 - 8) * .8); return d < 4 ? -1.6 * (1 - d / 4) : 0; }); return grain(4, .25, h); },
+  // two threads over, two under
+  oxford: h => { each(h, (x, y) => { const a = (x >> 3) + (y >> 3) & 1; return a ? Math.sin((x % 8 + .5) / 8 * Math.PI) * .9 : Math.sin((y % 8 + .5) / 8 * Math.PI) * .7; }); return grain(4, .4, h); },
+  // fine weave with a raised grid
+  ripstop: h => { each(h, (x, y) => (x % 64 < 5 || y % 64 < 5 ? .9 : 0) + ((x >> 2) + (y >> 2) & 1) * .35); return grain(4, .4, h); },
+  // pebbled grain: cells with creases between them
+  leather: h => { const n = 26, P = Array.from({ length: n * n }, (_, i) => [(i % n + rnd()) * N / n, (Math.floor(i / n) + rnd()) * N / n]), s = N / n; each(h, (x, y) => { let a = 1e9, b = 1e9; const I = Math.floor(x / s), J = Math.floor(y / s); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = I + i, v = J + j, q = P[(v + n) % n * n + (u + n) % n], X = q[0] + Math.floor(u / n) * N, Y = q[1] + Math.floor(v / n) * N, d = Math.hypot(x - X, y - Y); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return Math.min(1, (b - a) / 4) * 1.6; }); return grain(16, .8, h); }
 };
 const made = {};
 function weave(kind) {

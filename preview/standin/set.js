@@ -60,7 +60,7 @@ function unpack(id) {
 function fill(id, name, into) { for (const [g, k] of shapes[id][name] || []) { const o = new T.Mesh(g, material(k)); o.castShadow = k !== 'glass' && k !== 'net'; o.receiveShadow = true; if (k === 'glass' || k === 'frost') o.renderOrder = 1; into.add(o); } }
 function node(id, name, into = new T.Group()) { if (shapes[id]) fill(id, name, into); else (asked[id] ??= []).push([name, into]); return into; }
 /* The headphones that live on the speaker. Origin at the head joint, cups at the ears; the band slides up for a cap or a beanie. */
-Rb.cans = () => { const g = node('music', 'cans'), band = node('music', 'band'); band.position.y = .185; g.add(band); g.fit = () => band.scale.setScalar(1).setY(Rb.worn.extras.has('beanie') ? 1.62 : Rb.worn.extras.has('cap') ? 1.24 : 1); g.fit(); return g; };
+Rb.cans = () => { const g = node('music', 'cans'), band = node('music', 'band'); band.position.y = .185; g.add(band); g.fit = () => band.scale.setScalar(1).setY(Rb.worn.extras.has('beanie') || Rb.worn.extras.has('santa') ? 1.62 : Rb.worn.extras.has('cap') ? 1.24 : 1); g.fit(); return g; };
 const later = [], Props = window.Props = { node, material, pic, tile, done: false, ball: (name, o) => new T.MeshPhysicalMaterial({ map: pic(name + '.webp'), normalMap: pic(name + '_n.webp', false), ...o }), ready: f => Props.done ? f() : later.push(f) };
 function finish() { if (--waiting) return; Props.done = true; later.forEach(f => f()); }
 waiting += SCENES.length; for (const id of SCENES) { const s = document.createElement('script'); s.src = `set/${id}.js`; s.onload = () => { unpack(id); finish(); }; s.onerror = finish; document.head.append(s); }

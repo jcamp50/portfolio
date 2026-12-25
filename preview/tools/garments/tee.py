@@ -1,4 +1,6 @@
-"""Uniqlo U crew neck: heavy jersey, boxy, set-in sleeves, wide rib collar."""
+"""T-shirts and jerseys: python tee.py tee | bayern | run | tank
+
+tee: Uniqlo U crew neck (heavy jersey, boxy, set-in sleeves, wide rib collar); bayern: 2017/18 home shirt; run: light running shirt; tank: basketball jersey."""
 import sys
 import numpy as np
 from cloth import *
@@ -7,6 +9,33 @@ RIB = .022                     # collar height
 NECK, SH = .074, .246          # half neck opening, half shoulder width
 CH, LEN = .298, .70            # half chest width, body length from the neck point
 SL, BI, CUFF = .192, .216, .2  # sleeve length (under the cap), half widths at the biceps and the opening
+
+
+STYLES = {'tee': {}, 'bayern': dict(len_=.715, ch=.29, sh=.232, sl=.195, cuff=.176), 'run': dict(len_=.69, ch=.276, sh=.224, sl=.172, cuff=.168)}
+BEND = {'tee': 4e-7, 'bayern': 5e-7, 'run': 7e-7, 'tank': 5e-7}
+
+
+def tank(h):
+    """Basketball jersey: wide straps, deep armholes, open sides below the hip."""
+    G = Garment(h)
+    N, S, C, L = .088, .17, .288, .735
+    n = lambda l: max(2, round(length(l) / h))
+    arm = curve((S, -.034), (S - .022, -.12), (S - .008, -.2), (S + .04, -.262), (C, -.30))
+    shl, side = np.array([(N, -.004), (S, -.034)]), np.array([(C, -.30), (C + .004, -L)])
+    mir = lambda l: np.asarray(l)[::-1] * [-1, 1]
+    for name, z, drop in (('front', 1, .135), ('back', -1, .05)):
+        neck = curve((-N, -.004), (-N * .88, -drop * .55), (-N * .5, -drop * .93), (0, -drop), (N * .5, -drop * .93), (N * .88, -drop * .55), (N, -.004))
+
+        def place(q, z=z):
+            x, y = q
+            k = np.clip(-(y + .02) / .2, 0, 1)
+            return x * (.86 + .14 * (1 - k)), 1.505 + y, z * .165 * np.sqrt(max(0, 1 - (x / (C + .008)) ** 2)) * (.25 + .75 * k)
+        G.piece_(name, {'neck': (neck, None), 'shL': (shl, n(shl)), 'armL': (arm, n(arm)), 'sideL': (side, n(side)), 'hem': (np.array([side[-1], side[-1] * [-1, 1]]), None),
+                        'sideR': (mir(side), n(side)), 'armR': (mir(arm), n(arm)), 'shR': (mir(shl), n(shl))}, place, flip=z < 0)
+    for s in 'LR':
+        G.sew(('front', 'sh' + s), ('back', 'sh' + s))
+        G.sew(('front', 'side' + s), ('back', 'side' + s))
+    return G.build()
 
 
 def tee(h, sl=SL, bi=BI, cuff=CUFF, len_=LEN, ch=CH, sh=SH, cap=.095, hemw=None):
@@ -76,7 +105,9 @@ def tee(h, sl=SL, bi=BI, cuff=CUFF, len_=LEN, ch=CH, sh=SH, cap=.095, hemw=None)
     return G.build()
 
 
-def run(h1=.016, h2=.008, **k):
+def run(style='tee', h1=.016, h2=.008):
+    make = tank if style == 'tank' else lambda h: tee(h, **STYLES[style])
+    bend = BEND[style]
     bones, fr = poses()
 
     def bodyof(t):
@@ -84,12 +115,12 @@ def run(h1=.016, h2=.008, **k):
         i = min(int(f), len(fr) - 2)
         m = {b: fr[i][b] + (fr[i + 1][b] - fr[i][b]) * (f - i) for b in fr[0]}
         return over(body(m, build=.015, waist=.024, hip=.014, fore=.012), '/tmp/g/fairfax.npz')
-    G = tee(h1, **k)
+    G = make(h1)
     ease = lambda a, b, n: [a + (b - a) * (.5 - .5 * np.cos(np.pi * i / n)) for i in range(n)]
-    X = simulate(G, [0] * 40 + ease(0, 1, 60) + [1] * 60, bodyof, bend=4e-7, stretch=1e-8, log=True, gap=.005)
-    F = tee(h2, **k)
+    X = simulate(G, [0] * 40 + ease(0, 1, 60) + [1] * 60, bodyof, bend=bend, stretch=1e-8, log=True, gap=.005)
+    F = make(h2)
     F.X = refine(G, F, X)
-    X = simulate(F, [1] * 70, bodyof, bend=4e-7, stretch=1e-8, relax=3, log=True, gap=.005, subs=30, damp=2.5)
+    X = simulate(F, [1] * 70, bodyof, bend=bend, stretch=1e-8, relax=3, log=True, gap=.005, subs=30, damp=2.5)
     F.X = X
     return F
 
@@ -99,6 +130,11 @@ FOLD = [(0, 0), (-.0012, -.001), (0, -.0026), (.012, -.003), (.022, -.003)]  # c
 
 def finish(F, hem=True):
     """Turned-in edges, so openings have thickness."""
+    if 'sleeveL' not in F.names:
+        strip(F, 'foldhem', [[('front', 'hem', False), ('back', 'hem', True)]], FOLD)
+        strip(F, 'foldneck', [[('front', 'neck', False), ('back', 'neck', True)]], FOLD)
+        strip(F, 'foldarm', [[('front', 'arm' + s, False), ('back', 'arm' + s, True)] for s in 'LR'], FOLD)
+        return
     if hem:
         strip(F, 'foldhem', [[('front', 'hem', False), ('back', 'hem', True)]], FOLD)
         strip(F, 'foldsleeve', [[('sleeveL', 'open', False)], [('sleeveR', 'open', False)]], FOLD)
@@ -106,9 +142,8 @@ def finish(F, hem=True):
 
 
 if __name__ == '__main__':
-    import time
-    t = time.time()
-    F = run()
+    st = sys.argv[1] if len(sys.argv) > 1 else 'tee'
+    F = run(st)
     finish(F)
-    save('/tmp/g/tee.npz', F)
-    print(len(F.X), len(F.T), time.time() - t)
+    save(f'/tmp/g/{st}.npz', F)
+    print(len(F.X), len(F.T))

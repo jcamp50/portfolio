@@ -13,6 +13,11 @@ OUT = Path(__file__).resolve().parents[2] / 'standin' / 'wear'
 REF = '/tmp/ref/'
 
 
+def small(a, to=None):
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    return im.resize((to, to), Image.LANCZOS) if to else im
+
+
 class Sheet:
     """Drawing surface addressed by (piece, pattern metres)."""
 
@@ -67,7 +72,10 @@ class Sheet:
                 d.line([(np.interp(a, L, q[:, 0]), np.interp(a, L, q[:, 1])) for a in u], fill=255, width=w)
                 t += on + off
         else:
-            d.line([tuple(a) for a in q], fill=255, width=w, joint='curve')
+            if np.ptp(q, axis=0).max() < s:  # too short for a line: a round dot
+                d.ellipse([*(q[0] - w / 2), *(q[0] + w / 2)], fill=255)
+            else:
+                d.line([tuple(a) for a in q], fill=255, width=w, joint='curve')
         m = np.asarray(im.resize(tuple(n), Image.BOX), np.float32) / 255
         y0, x0 = max(0, lo[1]), max(0, lo[0])
         y1, x1 = min(self.px, lo[1] + n[1]), min(self.px, lo[0] + n[0])
@@ -86,20 +94,43 @@ class Sheet:
         c = self.loop(piece).mean(0) - p.mean(0)
         return p + (n if (n.mean(0) @ c) > 0 else -n) * d
 
+    def fill(self, name, w, h, color):
+        """Colour a turned edge, which has no outline of its own: w metres long, h wide."""
+        a, b = self.p(name, (0, h))[0] - 3, self.p(name, (w, 0))[0] + 3
+        y0, y1, x0, x1 = max(0, int(a[1])), int(b[1]), max(0, int(a[0])), int(b[0])
+        self.rgb[y0:y1, x0:x1] = color
+        self.extra = getattr(self, 'extra', {})
+        m = np.zeros((self.px, self.px), bool)
+        m[y0:y1, x0:x1] = True
+        self.extra[name] = m
+
+    def paste(self, piece, img, alpha, x0, y0, s, lift=.1):
+        """Lay a picture on a piece: top left corner at (x0, y0), s metres per picture pixel."""
+        w, X, Y = self.grid(piece)
+        X = -X if piece == 'back' else X  # the back is drawn as seen from inside
+        px, py = (X - x0) / s, (y0 - Y) / s
+        ok = (px > 0) & (py > 0) & (px < img.shape[1] - 1) & (py < img.shape[0] - 1)
+        k = max(0, 1 / (self.k * s) - 1) * .45  # the picture is finer than the sheet: soften first
+        A = gaussian_filter(alpha.astype(np.float32), k)
+        a = map_coordinates(A, [py, px], order=1, mode='constant') * ok
+        c = sample(np.stack([gaussian_filter(img[..., n] * alpha, k) for n in range(3)], 2) / np.maximum(A, 1e-3)[..., None], px.clip(0, img.shape[1] - 1), py.clip(0, img.shape[0] - 1))
+        self.rgb[w] += (c - self.rgb[w]) * a[..., None]
+        self.h[w] += a * lift
+
     def seam(self, piece, side, fold=.006, depth=1.):
         """A sewn seam: the join sinks, the allowance underneath lifts a band beside it."""
         self.line(piece, self.inset(piece, side, 0), 1.6, -1.1 * depth, blur=1)
         self.line(piece, self.inset(piece, side, fold * .55), fold * 1000 * .9, .45 * depth, blur=2)
 
-    def normals(self, strength=1., quality=88):
+    def normals(self, strength=1., quality=88, to=None):
         g = self.h * strength
         dx, dy = np.gradient(g, axis=1), np.gradient(g, axis=0)
         s = self.k / 1000  # height is in mm, slope needs px per mm
         n = np.stack([-dx * s, dy * s, np.ones_like(g)], 2)
         n /= np.linalg.norm(n, axis=2, keepdims=True)
-        Image.fromarray(((n * .5 + .5) * 255).round().astype(np.uint8)).save(OUT / f'{self.id}_n.webp', quality=quality, method=4)
+        small(((n * .5 + .5) * 255).round(), to).save(OUT / f'{self.id}_n.webp', quality=quality, method=4)
 
-    def color(self, quality=84):
+    def color(self, quality=84, to=None):
         """Bleed colours past the piece edges so seams do not pick up the background, then save."""
         m = np.zeros((self.px, self.px), bool)
         for n in {k.split('.')[0] for k in self.sides}:
@@ -119,11 +150,12 @@ class Sheet:
             res[new] = f[new]
             done |= new
         res[~done] = (a.sum((0, 1)) / w.sum())
-        Image.fromarray(res.clip(0, 255).astype(np.uint8)).save(OUT / f'{self.id}.webp', quality=quality, method=4)
+        small(res, to).save(OUT / f'{self.id}.webp', quality=quality, method=4)
 
 
-def ref(name):
-    return np.asarray(Image.open(REF + name).convert('RGB'), np.float32)
+def ref(name, wide=None):
+    im = Image.open(REF + name).convert('RGB')
+    return np.asarray(im.resize((wide, round(im.height * wide / im.width)), Image.LANCZOS) if wide else im, np.float32)
 
 
 def sample(img, x, y):
@@ -419,6 +451,558 @@ def hoodie():
     S.rgb = S.rgb.clip(0, 255)
     S.color(88)
     S.normals()
+
+
+# ---------------------------------------------------------------- jerseys and running kit
+
+
+def stitch_shirt(S, sleeves=True, hem_=.02, thread=None):
+    kw = dict(color=thread, alpha=.8) if thread is not None else {}
+    for b in ('front', 'back'):
+        for z in 'LR':
+            S.seam(b, 'side' + z, .005, .8)
+            S.seam(b, 'sh' + z, .005, .8)
+            if sleeves:
+                S.seam(b, 'arm' + z, .006)
+        for k in (hem_ - .004, hem_):
+            S.line(b, S.inset(b, 'hem', k), .8, -.4, (2.2, .8), **kw)
+    if sleeves:
+        for z in 'LR':
+            for e in ('capF', 'capB', 'seamF', 'seamB'):
+                S.seam('sleeve' + z, e, .005, .8)
+
+
+def cloth_noise(S, base, fine=5, broad=0, seed=3):
+    rng = np.random.default_rng(seed)
+    a = gaussian_filter(rng.normal(size=(S.px, S.px)), 1) * fine * 3.5
+    if broad:
+        a = a + np.asarray(Image.fromarray(gaussian_filter(rng.normal(size=(S.px // 8, S.px // 8)), 6).astype(np.float32)).resize((S.px, S.px), Image.BICUBIC)) * 21 * broad
+    S.rgb = np.asarray(base, np.float32) + a[..., None].astype(np.float32)
+
+
+def bayern():
+    S = Sheet('bayern')
+    white = np.array([238, 238, 240], np.float32)
+    cloth_noise(S, (196, 14, 32), 1.5)
+    for z in 'LR':  # three stripes over each shoulder, white cuffs
+        for b in ('front', 'back'):
+            for d in ((.007, .025, .043) if b == 'front' else (.008,)):
+                S.line(b, S.inset(b, 'sh' + z, d), 9.5, .08, color=white)
+        S.line('sleeve' + z, S.inset('sleeve' + z, 'open', .0125), 25.5, .15, color=white)
+        S.line('sleeve' + z, S.inset('sleeve' + z, 'open', .0258), 1, -.7)
+        S.fill('foldsleeve' + z, .4, .035, white)
+        S.line('front', S.inset('front', 'sh' + z, .053), 1.2, -.7)
+    for x0, x1, y in ((-.176, -.165, -.115), (-.058, -.056, -.03), (.056, .064, -.03), (.170, .168, -.115)):
+        S.line('front', np.array([(x0, y), (x1, -.72)]), 12.5, .08, color=white)
+    for b in ('front', 'back'):
+        w, X, Y = S.grid('rib' + b, .002)
+        m = S.mask('rib' + b, 3)[w]
+        S.rgb[w] = np.where(m[..., None], white, S.rgb[w])
+        S.h[w] += m * np.sin(X / .0022 * 2 * np.pi) * .1
+        S.seam(b, 'neck', .005)
+    S.fill('foldneck', .55, .03, white)
+    # badge, maker's mark and sponsor from the front photo, .5 mm a pixel, neck point at (620, 50)
+    f = ref('2/e06.png', 1920)
+    red = np.array([205, 14, 34], np.float32)
+    at = lambda x, y: ((x - 620) * .0005, -(y - 50) * .0005)
+
+    def cut(x0, y0, x1, y1, gain=95., hold=None):
+        c = f[y0:y1, x0:x1]
+        a = np.clip((np.linalg.norm(c - red, axis=2) - 70) / gain, 0, 1)
+        return c, a if hold is None else np.maximum(a, hold(*np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))))
+    c, a = cut(395, 425, 614, 695)
+    S.paste('front', c, a, *at(395, 425), .0005)
+    c, a = cut(668, 532, 745, 610)
+    for x in (668, 800):
+        S.paste('front', c, a, *at(x, 532), .0005)
+    c, a = cut(328, 298, 450, 378)
+    S.paste('front', c, a, *at(328, 298), .0005)
+    c, a = cut(762, 243, 925, 398, 60., lambda x, y: (np.hypot(x - 844, y - 338) < 60) * 1.)
+    S.paste('front', c, a, *at(762, 243), .0005, .5)
+    # name and number from the back photo, .41 mm a pixel
+    f = ref('2/e07.png', 2000)
+    at = lambda x, y: ((x - 1003) * .00041, -(y - 78) * .00041)
+    c = f[130:1005, 560:1440]
+    a = np.clip((c[..., 1:].min(2) - 75) / 110, 0, 1)
+    yy, xx = np.mgrid[130:1005, 560:1440]
+    a = np.maximum(a, np.hypot(xx - 986, yy - 934) < 27)
+    S.paste('back', c, a, *at(560, 130), .00041, .15)
+    c = f[1005:1175, 660:1390]
+    S.paste('back', c, np.clip((c[..., 1:].min(2) - 75) / 110, 0, 1), -365 * .00036, at(0, 1010)[1], .00036, .15)
+    c = f[1780:1818, 400:515]
+    S.paste('back', c, np.clip((c[..., 1:].min(2) - 90) / 90, 0, 1), *at(400, 1780), .00041)
+    stitch_shirt(S)
+    S.color(88)
+    S.normals(to=1024)
+
+
+def block(text, h=400, w=210, t=62, c=48, gap=34):
+    """Block capitals with cut corners, as a 0..1 mask."""
+    im = Image.new('L', (len(text) * (w + gap) - gap, h))
+    d = ImageDraw.Draw(im)
+    for i, ch in enumerate(text):
+        x = i * (w + gap)
+
+        def oct_(x0, y0, x1, y1, k, fill, sq=''):
+            p = []
+            for n, (cx, cy, dx, dy) in zip('abcd', ((x0, y0, 1, 1), (x1, y0, -1, 1), (x1, y1, -1, -1), (x0, y1, 1, -1))):
+                q = [(cx, cy + dy * k), (cx + dx * k, cy)] if n not in sq else [(cx, cy)] * 2
+                p += q if n in 'ac' else q[::-1]
+            d.polygon(p, fill=fill)
+        r = x + w
+        if ch in 'O0':
+            oct_(x, 0, r, h, c, 255)
+            oct_(x + t, t, r - t, h - t, 14, 0)
+        elif ch == 'B':
+            oct_(x, 0, r, h, c, 255, 'ad')
+            oct_(x + t, t, r - t, h * .5 - t * .42, 12, 0, 'ad')
+            oct_(x + t, h * .5 + t * .42, r - t, h - t, 12, 0, 'ad')
+            d.polygon([(r + 1, h * .5 - 26), (r - 24, h * .5), (r + 1, h * .5 + 26)], fill=0)
+        elif ch == 'S':
+            oct_(x, 0, r, h, c, 255)
+            oct_(x + t, t, r - t, h - t, 14, 0)
+            d.polygon([(x + 12, h * .5 - t * .9), (x + t + 6, h * .5 - t * .62), (r - 12, h * .5 + t * .9 - t * .3), (r - 12, h * .5 + t * .9), (r - t - 6, h * .5 + t * .62), (x + 12, h * .5 - t * .5)], fill=255)
+            d.rectangle([r - t, h * .33, r + 1, h * .5 - t * .1], fill=0)
+            d.rectangle([x - 1, h * .5 + t * .1, x + t, h * .67], fill=0)
+            d.polygon([(x, h * .36), (x + t, h * .36), (r, h * .56), (r, h * .64), (r - t, h * .64), (x, h * .44)], fill=255)
+        elif ch == 'T':
+            d.rectangle([x, 0, r, t], fill=255)
+            d.rectangle([x + (w - t) // 2, 0, x + (w + t) // 2, h], fill=255)
+        elif ch == 'N':
+            d.rectangle([x, 0, x + t * .8, h], fill=255)
+            d.rectangle([r - t * .8, 0, r, h], fill=255)
+            d.polygon([(x, 0), (x + t * .85, 0), (r, h), (r - t * .85, h)], fill=255)
+        elif ch == 'A':
+            d.polygon([(x, h), (x + w * .5 - t * .62, 0), (x + w * .5 + t * .62, 0), (r, h), (r - t, h), (x + w * .5, h * .16), (x + t, h)], fill=255)
+            d.rectangle([x + w * .24, h * .62, x + w * .76, h * .62 + t * .8], fill=255)
+        elif ch == 'U':
+            oct_(x, 0, r, h, c, 255, 'ab')
+            oct_(x + t, -9, r - t, h - t, 14, 0, 'ab')
+        elif ch == 'M':
+            d.rectangle([x, 0, x + t * .8, h], fill=255)
+            d.rectangle([r - t * .8, 0, r, h], fill=255)
+            d.polygon([(x, 0), (x + t * .9, 0), (x + w * .5, h * .5), (r - t * .9, 0), (r, 0), (r, h * .06), (x + w * .5 + t * .3, h * .82), (x + w * .5 - t * .3, h * .82), (x, h * .06)], fill=255)
+    return np.asarray(im, np.float32) / 255
+
+
+def lettering(S, piece, text, width, top, bottom, color, arch=0., arch2=None, turn=None, lift=.35, **k):
+    """Put a word on a piece between two heights, both bowed; turn: radius for letters that fan out instead."""
+    m = block(text, **k)
+    w, X, Y = S.grid(piece)
+    X = -X if piece == 'back' else X
+    if turn:
+        r = np.hypot(X, Y - (top - turn))
+        u, v = np.arctan2(X, Y - (top - turn)) * turn / width + .5, (turn - r) / (top - bottom)
+    else:
+        a, b = top - arch * X ** 2, bottom - (arch if arch2 is None else arch2) * X ** 2
+        u, v = X / width + .5, (a - Y) / (a - b)
+    px, py = u * m.shape[1], v * m.shape[0]
+    q = gaussian_filter(m, max(.6, m.shape[0] / ((top - bottom) * S.k) * .4))
+    A = map_coordinates(q, [py, px], order=1, mode='constant')
+    S.rgb[w] += (np.asarray(color, np.float32) - S.rgb[w]) * A[..., None]
+    S.h[w] += A * lift
+
+
+def tank():
+    S = Sheet('tank')
+    green, white = np.array([12, 118, 68], np.float32), (232, 234, 240)
+    cloth_noise(S, green, 1.5)
+    for b in ('front', 'back'):
+        for e in ('neck', 'armL', 'armR'):
+            S.line(b, S.inset(b, e, .003), 7, .3, color=white)
+            S.line(b, S.inset(b, e, .0125), 5, .3, color=white)
+            S.line(b, S.inset(b, e, .0155), 1., -.8)
+        stitch = S.inset(b, 'hem', .02)
+        S.line(b, stitch, .8, -.4, (2.2, .8))
+        for z in 'LR':
+            S.seam(b, 'side' + z, .005, .8)
+            S.seam(b, 'sh' + z, .005, .8)
+    for n, l in (('foldneck', .6), ('foldarmL', .7), ('foldarmR', .7)):
+        S.fill(n, l, .035, white)
+    lettering(S, 'front', 'BOSTON', .315, -.198, -.300, white, .28, .85, t=58, w=190, gap=30)
+    lettering(S, 'front', '0', .104, -.345, -.500, white, h=560, w=380, t=112, c=74)
+    lettering(S, 'back', 'TATUM', .225, -.105, -.165, white, turn=.17, h=300, w=205, t=56, c=40, gap=34)
+    lettering(S, 'back', '0', .142, -.205, -.405, white, h=560, w=380, t=112, c=74)
+    # small marks: tick, league badge on the back of the neck, tag at the hem
+    k = 8
+    im = Image.new('L', (100 * k, 44 * k))
+    from cloth import curve
+    up = curve((3, 25), (6, 38), (18, 42), (40, 34), (98, 4), n=20)
+    dn = curve((98, 4), (45, 25), (22, 30), (13, 27), (16, 13), n=20)
+    ImageDraw.Draw(im).polygon([tuple(v) for v in np.vstack([up, dn, [(9, 17)]]) * k], fill=255)
+    m = np.asarray(im, np.float32) / 255
+    S.paste('front', np.full((*m.shape, 3), 236., np.float32), m, -.128, -.130, .05 / m.shape[1])
+    im = Image.new('RGB', (120, 260), (240, 240, 242))
+    d = ImageDraw.Draw(im)
+    d.rectangle([8, 8, 60, 252], fill=(28, 66, 140))
+    d.rectangle([60, 8, 112, 252], fill=(200, 26, 44))
+    d.polygon([(52, 30), (72, 26), (76, 48), (70, 70), (92, 110), (80, 128), (66, 112), (74, 160), (96, 240), (74, 244), (56, 180), (40, 232), (22, 222), (44, 150), (40, 90), (50, 62)], fill=(240, 240, 242))
+    S.paste('back', np.asarray(im, np.float32), np.ones((260, 120), np.float32), -.0085, -.058, .017 / 120, .4)
+    im = Image.new('RGB', (340, 120), (18, 19, 20))
+    d = ImageDraw.Draw(im)
+    d.rectangle([8, 10, 60, 110], fill=(236, 236, 238))
+    d.rectangle([12, 14, 34, 106], fill=(28, 66, 140))
+    d.rectangle([34, 14, 56, 106], fill=(200, 26, 44))
+    d.ellipse([28, 30, 42, 90], fill=(236, 236, 238))
+    for y in (22, 38, 54, 70):
+        d.line([84, y, 230, y], fill=(150, 150, 152), width=4)
+    d.rectangle([84, 88, 326, 108], fill=(222, 222, 224))
+    d.line([262, 52, 276, 62, 322, 34], fill=(236, 236, 238), width=8)
+    S.paste('front', np.asarray(im, np.float32), np.ones((120, 340), np.float32), .115, -.685, .085 / 340, .8)
+    S.color(88)
+    S.normals(to=1024)
+
+
+def run():
+    S = Sheet('run', 1024)
+    stitch_shirt(S, hem_=.013)
+    for b in ('front', 'back'):
+        w, X, Y = S.grid('rib' + b)
+        S.seam(b, 'neck', .004)
+        # bonded panel lines from the armhole down the side
+        for m in (1, -1):
+            S.line(b, curve_(np.array([(.198 * m, -.13), (.214 * m, -.26), (.236 * m, -.45), (.232 * m, -.69)])), 1.6, -.9, blur=.9)
+    for z in 'LR':
+        S.line('sleeve' + z, S.inset('sleeve' + z, 'open', .013), 1., -.5)
+    S.normals()
+
+
+def shorts():
+    S = Sheet('shorts', 1024)
+    for p in ('frontL', 'frontR', 'backL', 'backR'):
+        S.seam(p, 'out', .005)
+        S.seam(p, 'in', .005, .8)
+        S.seam(p, 'rise', .005)
+        for k in (.012, .015):
+            S.line(p, S.inset(p, 'hem', k), .9, -.5, (2.4, .8))
+        gathers(S, p, .035)
+    for z in 'LR':  # zipped hand pockets, a zip at the back right
+        q = S.inset('front' + z, 'out', .012)
+        q = q[(q[:, 1] < -.05) & (q[:, 1] > -.2)]
+        S.line('front' + z, q, 4, 1., blur=.8)
+        S.line('front' + z, q, 1.4, -1.6)
+    S.line('backR', np.array([(.07, -.09), (.17, -.085)]), 4, 1., blur=.8)
+    S.line('backR', np.array([(.07, -.09), (.17, -.085)]), 1.4, -1.6)
+    for x in (.012, .02):  # drawcord ends
+        S.line('frontL', np.array([(x, -.035), (x + .003, -.115)]), 4.5, 2.2, blur=1)
+    S.normals()
+
+
+def gathers(S, p, depth):
+    """An elastic waistband."""
+    w, X, Y = S.grid(p)
+    m = S.mask(p, 3)[w]
+    top = np.interp(X, *S.sides[p + '.top'][np.argsort(S.sides[p + '.top'][:, 0])].T)
+    d = top - Y
+    a = m * np.clip((depth + .012 - d) / .012, 0, 1)
+    rng = np.random.default_rng(4)
+    ph = np.interp(X, np.linspace(-.05, .35, 60), np.cumsum(rng.uniform(.6, 1.5, 60)))
+    S.h[w] += a * np.sin(ph * 2 * np.pi * .9) * 1.1
+    for k in (.002, depth):
+        t = S.sides[p + '.top'] - [0, k]
+        S.line(p, t, 1.2, -1.)
+
+
+def sweats():
+    S = Sheet('sweats')
+    for p in ('frontL', 'frontR', 'backL', 'backR'):
+        S.seam(p, 'out', .008, 1.2)
+        S.seam(p, 'in', .007)
+        S.seam(p, 'rise', .008, 1.2)
+        S.line(p, S.inset(p, 'hem', .012), 22, .35, blur=2)
+        for k in (.019, .024):
+            S.line(p, S.inset(p, 'hem', k), 1., -.6, (2.6, .8))
+        gathers(S, p, .042)
+    for z in 'LR':
+        q = np.array([(.155, -.052), (.196, -.215)])  # slanted hand pockets
+        S.line('front' + z, q, 9, .9, blur=2)
+        S.line('front' + z, q + [.003, 0], 2.2, -2.2, blur=1)
+        S.line('front' + z, q - [.008, 0], 1., -.6, (2.6, .8))
+        a = np.array([(.052, -.092), (.178, -.088), (.180, -.222), (.168, -.238), (.064, -.240), (.052, -.226), (.052, -.092)])
+        im = Image.new('L', (S.px, S.px))
+        ImageDraw.Draw(im).polygon([tuple(v) for v in S.p('back' + z, a)], fill=255)
+        S.h += gaussian_filter(np.asarray(im, np.float32) / 255, 1.6) * 1.8
+        c = a[:-1].mean(0)
+        S.line('back' + z, c + (a[1:] - c) * .93, 1., -.6, (2.6, .8))
+        S.line('back' + z, np.array([(.054, -.108), (.177, -.104)]), 1., -.6, (2.6, .8))
+    S.normals()
+
+
+def cargo():
+    S = Sheet('cargo')
+    base, pale, dark, thread = np.array([80, 61, 49], np.float32), (128, 104, 85), (44, 32, 25), (156, 116, 78)
+    cloth_noise(S, base, 2.2, 2.6)
+    rng = np.random.default_rng(6)
+    st = dict(width=.9, dash=(3, 1), color=thread, height=-.5, alpha=.85)
+    for p in ('frontL', 'frontR', 'backL', 'backR'):
+        w, X, Y = S.grid(p)
+        x0, y0, sx, sy = (.13, -.46, .075, .24) if p[0] == 'f' else (.12, -.2, .09, .14)
+        fade = np.exp(-(((X - x0) / sx) ** 2 + ((Y - y0) / sy) ** 2))
+        knee = np.exp(-(((X - .14) / .08) ** 2 + ((Y + .60) / .09) ** 2)) if p[0] == 'f' else 0
+        whisk = gaussian_filter(rng.normal(size=X.shape), (5, 40)) * 14 * np.exp(-((Y + .22) / .1) ** 2)
+        S.rgb[w] += ((np.array(pale, np.float32) - S.rgb[w]) * np.clip(fade * .46 + knee * .3 + whisk * .12, 0, .8)[..., None])
+        for e in ('out', 'in', 'rise'):
+            S.line(p, S.inset(p, e, 0), 2.4, -1.4, color=dark, alpha=.5, blur=1.2)
+            S.line(p, S.inset(p, e, .0035), 4, .5, color=pale, alpha=.32, blur=1.6)
+            for d in ((.0025, .0095) if e != 'in' else (.003,)):
+                S.line(p, S.inset(p, e, d), **st)
+        S.line(p, S.inset(p, 'hem', .006), 12, .7, blur=1.5, color=pale, alpha=.25)
+        S.line(p, S.inset(p, 'hem', .002), 3, 0, color=pale, alpha=.55)
+        S.line(p, S.inset(p, 'hem', .013), **st)
+        if p[0] == 'f':
+            for d in (0, .007):  # the seam of the doubled knee
+                S.line(p, np.array([(-.02, -.79 - d), (.4, -.80 - d)]), **st)
+            S.line(p, np.array([(-.02, -.795), (.4, -.805)]), 3, 1., color=pale, alpha=.25)
+            q = curve_(np.array([(.105, -.036), (.120, -.075), (.155, -.098), (.215, -.104)]))
+            S.line(p, q, 4, -1.4, color=dark, alpha=.7, blur=1)
+            S.line(p, q - [0, .003], 5, .8, color=pale, alpha=.4, blur=1.3)
+            for d in (.004, .0105):
+                S.line(p, q - [d * .4, d], **st)
+            S.line(p, np.array([(0, -.038), (.21, -.038)]), 1.8, -1.2, color=dark, alpha=.6)
+            for d in (.006, .034):
+                S.line(p, np.array([(0, -d), (.21, -d)]), **st)
+            for x in (.055, .15):
+                l = np.array([(x, .002), (x, -.045)])
+                S.line(p, l, 11, 1.6, blur=1, color=pale, alpha=.3)
+                for e in (-.0035, .0035):
+                    S.line(p, l + [e, 0], .8, -.4, (3, 1), color=thread, alpha=.8)
+        else:
+            back_details(S, p, thread, pale, dark)
+    q = curve_(np.array([(.034, -.05), (.035, -.13), (.026, -.175), (.0, -.205)]))  # fly
+    for d in (0, .006):
+        S.line('frontL', q - [d, 0], **st)
+    lab = np.array([(.056, -.118), (.084, -.115)])
+    S.line('backL', lab, 20, .8, color=(150, 26, 24), blur=.8)
+    S.line('backL', lab + [[.007, 0], [-.007, 0]], 9, .2, color=(26, 22, 22), blur=.6)
+    for z in 'LR':
+        for n in ('cargo', 'flap'):
+            box = S.sides[n + z + '.box']
+            (a, b), (c, e) = box.min(0), box.max(0)
+            m = S.mask(n + z, 2)
+            S.rgb[m] += (np.array(pale, np.float32) - S.rgb[m]) * .1
+            rim = np.array([(a, b), (c, b), (c, e), (a, e), (a, b)])
+            ctr = rim[:-1].mean(0)
+            S.line(n + z, ctr + (rim - ctr) * .965, 6, 0, color=pale, alpha=.45, blur=2)
+            for f in (.007, .013):
+                q = np.array([(a + f, b + f), (c - f, b + f), (c - f, e - f), (a + f, e - f), (a + f, b + f)])
+                S.line(n + z, q, **st)
+        for x in (-.03, .02):  # the pleat down the middle of the pocket
+            S.line('cargo' + z, np.array([(x, -.592), (x, -.44)]), 2.4, -1.8, color=dark, alpha=.6, blur=1)
+            S.line('cargo' + z, np.array([(x + .004, -.592), (x + .004, -.44)]), **st)
+    S.rgb = S.rgb.clip(0, 255)
+    S.color(86)
+    S.normals()
+
+
+# ---------------------------------------------------------------- pullover, leather jacket, oxford shirt
+
+
+def sun(S, piece, t, deep, pale):
+    """Sun fading: t = 0 keeps the dye, 1 has lost it."""
+    w, X, Y = S.grid(piece)
+    k = np.clip(t(X, Y), 0, 1)[..., None]
+    m = S.mask(piece, 6)[w][..., None]
+    S.rgb[w] = np.where(m, np.array(deep, np.float32) * (1 - k) + np.array(pale, np.float32) * k + (S.rgb[w] - 128), S.rgb[w])
+
+
+def crop():
+    S = Sheet('crop')
+    cloth_noise(S, (128, 128, 128), 2.2, 2.4, 9)
+    deep, pale, rub = (138, 40, 38), (201, 113, 101), (214, 146, 132)
+    sm = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    for b in ('front', 'back'):
+        sun(S, b, lambda X, Y: .95 * sm(-.42, -.03, Y) * (.62 + .38 * sm(.02, .22, abs(X))) + .12 * np.exp(-((Y + .1) / .08) ** 2), deep, pale)
+        sun(S, 'rib' + b, lambda X, Y: X * 0 + .06, deep, pale)
+    for z in 'LR':
+        sun(S, 'sleeve' + z, lambda X, Y: (.95 * sm(-.36, .03, Y) + .1) * (.35 + .65 * np.exp(-(X / .12) ** 2)), deep, pale)
+        sun(S, 'cuff' + z, lambda X, Y: X * 0 + .06, deep, pale)
+        sun(S, 'hood' + z, lambda X, Y: .42 + .3 * sm(.05, .3, Y) + .2 * sm(.12, 0, X), deep, pale)
+    st = dict(width=1., dash=(2.6, .9), height=-.6, color=rub, alpha=.6)
+    edge = lambda p, e, d=.004: S.line(p, S.inset(p, e, d), 5, .5, color=rub, alpha=.42, blur=2)
+    for b in ('front', 'back'):
+        for z in 'LR':
+            for e in ('side', 'arm', 'sh', 'neck', 'hem'):
+                S.seam(b, e + z, .009, 1.2)
+            for e in ('arm', 'neck', 'hem'):
+                edge(b, e + z)
+                S.line(b, S.inset(b, e + z, .008), **st)
+        ribs(S, 'rib' + b)
+    for z in 'LR':
+        for e in ('capF', 'capB', 'seamF', 'seamB', 'open'):
+            S.seam('sleeve' + z, e, .008)
+        ribs(S, 'cuff' + z)
+        for e in ('back', 'nF', 'nB'):
+            S.seam('hood' + z, e, .009, 1.2)
+            edge('hood' + z, e)
+        S.line('hood' + z, S.inset('hood' + z, 'face', .012), 20, .8, blur=2)
+        for d in (.024, .028):
+            S.line('hood' + z, S.inset('hood' + z, 'face', d), **st)
+        edge('hood' + z, 'face', .002)
+    # pouch pocket
+    half = np.array([(.155, -.317), (.174, -.40), (.190, -.459), (.166, -.496)])
+    m = Image.new('L', (S.px, S.px))
+    ImageDraw.Draw(m).polygon([tuple(v) for v in S.p('front', np.vstack([half, half[::-1] * [-1, 1]]))], fill=255)
+    m = np.asarray(m, np.float32) / 255
+    S.h += gaussian_filter(m, 1.8) * 2.4
+    S.rgb += ((np.array(deep, np.float32) * 1.06 - S.rgb) * (gaussian_filter(m, 3) * .28)[..., None])
+    for g in (1, -1):
+        q = half * [g, 1]
+        S.line('front', q[:3], 3, -2.2, blur=1.6, color=(84, 22, 22), alpha=.55)
+        S.line('front', q - [.005 * g, 0], 9, .4, color=rub, alpha=.5, blur=3)
+        for d in (.006, .024):
+            S.line('front', q - [d * g, 0], **st)
+    top = half[:1] * [[1, 1], ] * 1.
+    l = np.array([half[0], half[0] * [-1, 1]])
+    S.line('front', l - [0, .004], 8, .4, color=rub, alpha=.55, blur=3)
+    for d in (.006, .012):
+        S.line('front', l - [0, d], **st)
+    S.line('front', np.array([(.150, -.343), (.151, -.366)]), 9, 1., color=(20, 19, 20), blur=.6)
+    for x in (.1465, .1535):
+        S.line('front', np.array([(x, -.348), (x + .001, -.361)]), .9, .2, (1.6, 1.1), color=(225, 222, 216))
+    S.rgb = S.rgb.clip(0, 255)
+    S.color(86, 1024)
+    S.normals()
+
+
+def moto():
+    S = Sheet('moto')
+    base, rub, dark = np.array([57, 41, 28], np.float32), (128, 88, 50), (24, 16, 11)
+    cloth_noise(S, base, 1.6, 2.2, 12)
+    rng = np.random.default_rng(13)
+    # creases: broad soft crumples, tighter at the elbows
+    n = S.px // 4
+    r = 0
+    for s, a in ((7, 1.), (3.2, .5)):
+        q = gaussian_filter(rng.normal(size=(n, n)), s) * s * 3.5
+        r = r + a * (1 - np.minimum(abs(q), 1)) ** 3
+    r = np.asarray(Image.fromarray(r.astype(np.float32)).resize((S.px, S.px), Image.BICUBIC))
+    amt = np.full((S.px, S.px), .35, np.float32)
+    for z in 'LR':
+        w, X, Y = S.grid('sleeve' + z)
+        amt[w] = np.maximum(amt[w], .35 + .9 * np.exp(-((Y + .16) / .09) ** 2))
+    S.h -= gaussian_filter(r, 1.2) * amt * .9
+    S.rgb += (np.array(rub, np.float32) - S.rgb) * (gaussian_filter(r, 1) * amt * .16)[..., None]
+
+    def sewn(p, pts, d=(.003,), side=1):
+        S.line(p, pts, 2, -1.5, color=dark, alpha=.7, blur=1)
+        S.line(p, pts, 6, .7, color=rub, alpha=.2, blur=2.5)
+        for k in d:
+            t = np.gradient(np.asarray(pts, float), axis=0)
+            t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
+            S.line(p, pts + np.c_[-t[:, 1], t[:, 0]] * k * side, .9, -.7, (3, 1), color=rub, alpha=.6)
+
+    def zipper(p, l, w=1.):
+        S.line(p, l, 11 * w, -.6, color=(82, 47, 26), blur=1)
+        S.line(p, l, 4.4 * w, 1.2, color=(84, 56, 30), blur=.7)
+        S.line(p, l, 3.8 * w, .8, (1.4, 1.2), color=(158, 116, 68), blur=.5)
+
+    def snap(p, x, y):
+        l = np.array([(x, y), (x + 1e-4, y)])
+        S.line(p, l, 11, 1.8, color=(150, 112, 56), blur=.9)
+        S.line(p, l, 6.5, .5, color=(206, 166, 98), blur=.7)
+    for b in ('front', 'back'):
+        for z in 'LR':
+            for e in ('side', 'arm', 'sh', 'neck', 'hem'):
+                S.seam(b, e + z, .008, 1.1)
+                S.line(b, S.inset(b, e + z, .0015), 3.5, 0, color=rub, alpha=.28, blur=1.6)
+            for e in ('arm', 'sh', 'hem', 'neck'):
+                S.line(b, S.inset(b, e + z, .005), .9, -.7, (3, 1), color=rub, alpha=.6)
+        for v in S.sides['rib' + b + '.edge'], :
+            S.line('rib' + b, S.inset('rib' + b, 'edge', .004), .9, -.7, (3, 1), color=rub, alpha=.6)
+            S.line('rib' + b, S.inset('rib' + b, 'edge', .001), 3.5, 0, color=rub, alpha=.45, blur=1.4)
+    zipper('front', np.array([(0, -.086), (0, -.565)]))
+    zipper('ribfront', np.array([(0, 0), (0, -.045)]))
+    for e in (-.011, .011):
+        for p, a, b in (('front', -.088, -.565), ('ribfront', 0, -.045)):
+            S.line(p, np.array([(e, a), (e, b)]), .9, -.7, (3, 1), color=rub, alpha=.6)
+            S.line(p, np.array([(e * .75, a), (e * .75, b)]), 2.4, 0, color=rub, alpha=.4, blur=1.2)
+    q = np.array([(.072, -.205), (.176, -.186)])  # chest pocket, wearer's left
+    sewn('front', q - [0, .009], (0,))
+    sewn('front', q + [0, .009], (0,))
+    zipper('front', q, .8)
+    S.line('front', np.array([q[1], q[1] + [.004, -.034]]), 6, 1.8, color=dark, blur=1)
+    for g in (1, -1):
+        q = np.array([(.185 * g, -.40), (.225 * g, -.52)])  # hand pockets
+        sewn('front', q, (.009, -.009))
+        sewn('back', np.array([(.19 * g, -.145), (.182 * g, -.565)]), (.004, -.004))
+        sewn('back', curve_(np.array([(.187 * g, -.33), (.225 * g, -.30), (.262 * g, -.262), (.30 * g, -.245)])), (.004,))
+        sewn('front', np.array([(.232 * g, -.03), (.226 * g, -.12)]) * [1, 1], (.004,))
+    sewn('back', np.array([(-.24, -.142), (.24, -.142)]), (.004,))
+    for x in (-.215, .215):
+        snap('ribback', x, -.023)
+        snap('ribback', x * .8, -.023)
+    for z in 'LR':
+        for e in ('capF', 'capB', 'seamF', 'seamB', 'open'):
+            S.seam('sleeve' + z, e, .008)
+        g = 1 if z == 'L' else -1
+        sewn('sleeve' + z, curve_(np.array([(.075, .02), (.062, -.10), (.052, -.22), (.05, -.29)])), (.004,))
+        zipper('sleeve' + z, np.array([(.05, -.29), (.05, -.42)]), .8)
+        S.line('cuff' + z, S.inset('cuff' + z, 'edge', .004), .9, -.7, (3, 1), color=rub, alpha=.6)
+        S.line('cuff' + z, S.inset('cuff' + z, 'edge', .001), 3.5, 0, color=rub, alpha=.45, blur=1.4)
+        S.line('cuff' + z, np.array([(.02, -.023), (.066, -.023)]), 30, 1.6, color=base * 1.08, blur=1.2)
+        snap('cuff' + z, .06, -.023)
+    (a, b), (c, e) = S.sides['collar.box'].min(0), S.sides['collar.box'].max(0)
+    for y in (.004, .038):
+        S.line('collar', np.array([(a + .004, y), (c - .004, y)]), .9, -.7, (3, 1), color=rub, alpha=.6)
+    S.line('collar', np.array([(a, .042), (c, .042)]), 4, 0, color=rub, alpha=.5, blur=1.6)
+    snap('collar', a + .014, .021)
+    snap('collar', c - .014, .021)
+    S.rgb = S.rgb.clip(0, 255)
+    S.color(86, 1024)
+    S.normals()
+
+
+def shirt():
+    S = Sheet('shirt')
+    S.rgb = np.full((S.px, S.px, 3), 250., np.float32)
+    shade = (178, 182, 192)
+    st = dict(width=.9, dash=(2.2, .8), height=-.5, color=shade, alpha=.75)
+    for b in ('front', 'back'):
+        for z in 'LR':
+            S.seam(b, 'side' + z, .007)
+            S.seam(b, 'arm' + z, .009)
+            S.line(b, S.inset(b, 'arm' + z, 0), 2.4, 0, color=shade, alpha=.9, blur=1)
+            S.line(b, S.inset(b, 'arm' + z, .009), **st)
+            S.line(b, S.inset(b, 'side' + z, .007), **st)
+        S.line(b, S.inset(b, 'hem', .003), 6, .5, blur=1.4)
+        S.line(b, S.inset(b, 'hem', .007), **st)
+    for z in 'LR':
+        for e in ('capF', 'capB', 'seamF', 'seamB'):
+            S.seam('sleeve' + z, e, .007)
+    # button stand
+    for x, d in ((.0165, 1), (-.0165, 1)):
+        S.line('front', np.array([(x, -.155), (x, -.785)]), 1.8, -1.5, blur=1, color=shade, alpha=.9)
+        S.line('front', np.array([(x * .72, -.155), (x * .72, -.785)]), **st)
+    S.line('front', np.array([(0, -.16), (0, -.785)]), 32, .5, blur=1.6)
+    for y in np.arange(-.19, -.70, -.088):
+        o = np.array([(0, y), (1e-4, y)])
+        S.line('front', o - [0, .0008], 13, 0, blur=1.2, color=(150, 152, 162), alpha=.9)
+        S.line('front', o, 11, 1.7, blur=.6, color=(226, 222, 212), alpha=1)
+        S.line('front', o, 7, -.5, blur=.6, color=(212, 207, 196), alpha=.8)
+        for dx, dy in ((-.0012, .0012), (.0012, .0012), (-.0012, -.0012), (.0012, -.0012)):
+            S.line('front', o + [dx, dy], 1.4, -1., blur=.4, color=(120, 118, 114), alpha=.9)
+    a = np.array([(.072, -.205), (.178, -.205), (.178, -.312), (.125, -.330), (.072, -.312), (.072, -.205)])  # chest pocket
+    im = Image.new('L', (S.px, S.px))
+    ImageDraw.Draw(im).polygon([tuple(v) for v in S.p('front', a)], fill=255)
+    S.h += gaussian_filter(np.asarray(im, np.float32) / 255, 1.2) * 1.2
+    c = a[:-1].mean(0)
+    S.line('front', c + (a[1:] - c) * .94, **st)
+    S.line('front', a[:2] - [0, .022], **st)
+    # yoke, box pleat and hanger loop
+    yo = np.array([(-.26, -.085), (.26, -.085)])
+    S.line('back', yo, 2, -1.4, blur=1, color=shade, alpha=.8)
+    S.line('back', yo + [0, .003], **st)
+    for x in (-.018, .018):
+        S.line('back', np.array([(x, -.086), (x * 1.2, -.30)]), 2.2, -1.5, blur=1.2, color=shade, alpha=.8)
+    S.line('back', np.array([(-.017, -.083), (-.012, -.098), (.012, -.098), (.017, -.083)]), 5, 1.6, blur=.8)
+    (x0, _), (x1, y1) = S.sides['collar.box'].min(0), S.sides['collar.box'].max(0)
+    for y in (.0755,):
+        S.line('collar', np.array([(x0 + .006, y), (x1 - .006, y)]), **st)
+    for x in (x0 + .006, x1 - .006):
+        S.line('collar', np.array([(x, .038), (x, .078)]), **st)
+    S.line('front', np.concatenate([a, a[:1]]), 2, -1, blur=1, color=shade, alpha=.7)
+    S.color(86, 1024)
+    S.normals(quality=90)
 
 
 def curve_(p):

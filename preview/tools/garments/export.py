@@ -82,6 +82,12 @@ def weights_top(G, X, m, idx):
     y = X[:, 1]
     c, h = smooth(1.06, 1.26, y), 1 - smooth(.93, 1.06, y)
     W[:, idx['chest']], W[:, idx['waist']], W[:, idx['hips']] = c, (1 - c) * (1 - h), h
+    if not G['sleeveL']:  # no sleeves: the ends of the straps ride a little on the shoulders
+        for s in 'LR':
+            t = .4 * smooth(.1, .03, np.linalg.norm(X - m['ua' + s][:3, 3], axis=1))
+            W *= (1 - t)[:, None]
+            W[:, idx['ua' + s]] += t
+        return W
     for s, k in (('L', 1), ('R', -1)):
         sl, bd = G['map'][np.isin(G['piece'], G['sleeve' + s])], G['map'][np.isin(G['piece'], G['bodyp'])]
         seam = np.intersect1d(sl, bd)

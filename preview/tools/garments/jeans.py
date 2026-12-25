@@ -1,4 +1,6 @@
-"""Jeans: four panels (front and back per leg), waist pinned to the hips, hems resting on the shoes."""
+"""Trousers: four panels (front and back per leg), waist pinned to the hips, hems resting on the shoes.
+
+python jeans.py fairfax | graph | sweats | cargo | shorts"""
 import sys
 import numpy as np
 from cloth import *
@@ -8,7 +10,13 @@ STYLES = {
     'fairfax': dict(rise=.315, outer=[(0, .204), (.04, .211), (.12, .246), (.2, .28), (.3, .313), (.45, .34), (.7, .362), (.95, .366), (1.07, .366)],
                     inner=[(.315, 0), (.42, .004), (.62, .012), (.85, .024), (1.07, .034)], bend=5e-8, waist=1.04),
     'graph': dict(rise=.295, outer=[(0, .202), (.04, .208), (.12, .236), (.2, .262), (.3, .284), (.45, .284), (.62, .277), (.8, .271), (.985, .268)],
-                  inner=[(.295, 0), (.4, .004), (.6, .012), (.8, .022), (.985, .028)], bend=4e-8, waist=1.04)}
+                  inner=[(.295, 0), (.4, .004), (.6, .012), (.8, .022), (.985, .028)], bend=4e-8, waist=1.04),
+    'sweats': dict(rise=.31, outer=[(0, .204), (.04, .212), (.12, .242), (.2, .268), (.3, .292), (.45, .306), (.7, .312), (.93, .308), (1.012, .306)],
+                   inner=[(.31, 0), (.42, .004), (.62, .01), (.85, .02), (1.012, .027)], bend=6e-8, waist=1.035),
+    'cargo': dict(rise=.3, outer=[(0, .202), (.04, .208), (.12, .236), (.2, .26), (.3, .28), (.45, .276), (.65, .266), (.82, .26), (.985, .258)],
+                  inner=[(.3, 0), (.4, .004), (.6, .012), (.8, .022), (.985, .029)], bend=4e-8, waist=1.04),
+    'shorts': dict(rise=.28, outer=[(0, .202), (.04, .212), (.12, .246), (.2, .276), (.28, .30), (.37, .316), (.455, .322)],
+                   inner=[(.28, 0), (.33, .001), (.39, .002), (.455, .003)], bend=5e-7, waist=1.03, end=.585)}
 
 
 def jeans(h, st):
@@ -37,7 +45,7 @@ def jeans(h, st):
             def place(q, k=k, z=z):
                 x, y = q
                 low = s['waist'] - rise  # legs start bunched up above the shoes, then drop
-                Y = s['waist'] + y * (1 if y < 0 else .6) if -y < rise else low - (-y - rise) / (H - rise) * (low - .15)
+                Y = s['waist'] + y * (1 if y < 0 else .6) if -y < rise else low - (-y - rise) / (H - rise) * (low - s.get('end', .15))
                 o, i = fo(y), fi(y)
                 u = np.clip((x - i) / (o - i), 0, 1)  # 0 centre or inseam, 1 outseam
                 a = (1 - u) * np.pi / 2
@@ -97,6 +105,20 @@ def run(st, h1=.017, h2=.0085):
     return F
 
 
+def pockets(F):
+    """Cargo pockets over the outseam with a flap, and the cloth they are cut from standing off the leg."""
+    o = {s: F.uv[F.edges['front' + s, 'out']] for s in 'LR'}
+    for s in 'LR':
+        x = lambda y, q=o[s]: np.interp(-y, -q[:, 1], q[:, 0])
+        at = lambda a, y: (('front' if a < 0 else 'back') + s, (x(y) - abs(a) - 1e-4, y))
+        rim = lambda a, y, a0, a1, y0, y1: np.clip(np.minimum(np.minimum(a - a0, a1 - a), np.minimum(y - y0, y1 - y)) / .006, 0, 1) ** .5
+        A, B = (-.098, .088), (-.60, -.385)
+        g = lambda a, b, n: np.r_[a, a + .0015, a + .004, np.linspace(a + .008, b - .008, n), b - .004, b - .0015, b]
+        patch(F, 'cargo' + s, at, g(*A, 22), g(*B, 24), lambda a, y: -.001 + rim(a, y, *A, *B) * (.007 + .008 * np.clip((y - B[0]) / .2, 0, 1)))
+        A2, B2 = (-.102, .092), (-.445, -.372)
+        patch(F, 'flap' + s, at, g(*A2, 22), g(*B2, 8), lambda a, y: -.001 + rim(a, y, *A2, *B2) * (.012 + .012 * np.clip((B2[1] - y) / .06, 0, 1)))
+
+
 if __name__ == '__main__':
     st = sys.argv[1]
     F = run(st)
@@ -104,6 +126,8 @@ if __name__ == '__main__':
     if st == 'graph':  # turned-up cuffs showing the grey side of the denim
         strip(F, 'turnup', hems, [(0, 0), (-.0035, .002), (-.002, .006), (.006, .0075)] + [(d, .0075) for d in np.linspace(.013, .05, 6)] + [(.0535, .006), (.054, .002)])
     else:
+        if st == 'cargo':
+            pockets(F)
         strip(F, 'fold', hems, [(0, 0), (-.0015, -.001), (0, -.003), (.015, -.0035), (.028, -.0035)])
     save(f'/tmp/g/{st}.npz', F)
     print(len(F.X), len(F.T))

@@ -196,6 +196,106 @@ def strip(F, name, loops, rows):
         F.names.append(f'{name}{"LR"[li] if len(loops) > 1 else ""}')
 
 
+def add_grid(F, name, P, U, V, out=None):
+    """Add a finished sheet (rows, cols, 3) with its own pattern coordinates: U along the columns, V along the rows (metres).
+    out: outward direction per point, to face the sheet the right way."""
+    m, n = P.shape[:2]
+    i = np.arange(m * n).reshape(m, n)
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()
+    T, X = np.vstack([np.c_[a, b, d], np.c_[a, d, c]]), P.reshape(-1, 3)
+    if out is not None:
+        fn = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
+        if (fn * np.asarray(out).reshape(-1, 3)[T[:, 0]]).sum() < 0:
+            T = T[:, ::-1]
+    o, w = len(F.uv), len(F.X)
+    U, V = np.broadcast_arrays(U if np.ndim(U) == 2 else np.asarray(U)[None], V if np.ndim(V) == 2 else np.asarray(V)[:, None])
+    wm = np.arange(m * n).reshape(m, n)
+    if np.linalg.norm(P[:, 0] - P[:, -1], axis=1).max() < 1e-6:
+        wm[:, -1] = wm[:, 0]
+    F.uv = np.vstack([F.uv, np.stack([U, V], 2).reshape(-1, 2)])
+    F.X = np.vstack([F.X, X])
+    F.map = np.r_[F.map, w + wm.ravel()]
+    F.tri = np.vstack([F.tri, T + o])
+    F.T = np.vstack([F.T, F.map[T + o]])
+    F.piece = np.r_[F.piece, np.full(m * n, len(F.names))]
+    F.names.append(name)
+    F.edges[name, 'box'] = None
+    F.boxes = getattr(F, 'boxes', {})
+    F.boxes[name] = [(float(U.min()), float(V.min())), (float(U.max()), float(V.min())), (float(U.max()), float(V.max())), (float(U.min()), float(V.max())), (float(U.min()), float(V.min()))]
+
+
+def collar(F, run, stand=.03, fall=0., point=0., lean=.15, spread=.45, taper=.6, thick=.0025):
+    """A collar along a neckline. run: edge keys (piece, side, reversed) in order from one front end round the back to the other,
+    each with the share of the edge to use as (from, to). fall: how far it folds down again; point: extra length at the front corners."""
+    C = []
+    for piece, side, rev, (a, b) in run:
+        p = F.X[F.map[F.edges[piece, side]]]
+        p = p[::-1] if rev else p
+        k = len(p) - 1
+        C.append(p[round(a * k):round(b * k) + 1])
+    C = np.vstack([c if i == 0 else c[1:] for i, c in enumerate(C)])
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+    n = max(24, round(s[-1] / .008))
+    t = np.linspace(0, s[-1], n)
+    C = np.stack([np.interp(t, s, C[:, k]) for k in range(3)], 1)
+    k = np.array([1, 2, 3, 2, 1]) / 9
+    for _ in range(3):
+        C[2:-2] = np.stack([np.convolve(C[:, j], k, 'valid') for j in range(3)], 1)
+    ctr = np.array([0, 0, C[:, 2].min() * .5 + C[:, 2].max() * .5 - .01])
+    o = (C - ctr) * [1, 0, 1]
+    o /= np.linalg.norm(o, axis=1, keepdims=True)
+    e = np.clip(np.minimum(t, t[-1] - t) / .05, 0, 1)
+    h = stand * (taper + (1 - taper) * e)
+    up = np.array([0, 1, 0]) - o * lean
+    up /= np.linalg.norm(up, axis=1, keepdims=True)
+    rows = [C - up * .004 + o * .001] + [C + up * h[:, None] * f + o * .0015 for f in (.25, .5, .75, .95)]
+    v = [-.004] + [stand * f for f in (.25, .5, .75, .95)]
+    top = C + up * h[:, None]
+    if fall:
+        L = fall + point * np.exp(-(np.minimum(t, t[-1] - t) / .045) ** 2)
+        d = o * spread - np.array([0, 1, 0])
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        # the corners reach forward and out
+        side = np.gradient(C, axis=0)
+        side /= np.linalg.norm(side, axis=1, keepdims=True)
+        fwd = side * (np.exp(-(t[-1] - t) / .03) - np.exp(-t / .03))[:, None] * point * .5
+        rows += [top + up * .002 + o * .0035, top + o * .0075]
+        v += [stand + .002, stand + .008]
+        for f in (.12, .3, .5, .7, .88, 1):
+            q = d * (L * f)[:, None] + fwd * f + o * (.0075 + .004 * np.sin(f * np.pi))
+            rows.append(top + q)
+            v.append(stand + .008 + fall * f)
+        rows += [rows[-1] - o * thick, rows[-2] - o * thick]
+        v += [v[-1] + .003, v[-1] + .012]
+    else:
+        rows += [top + o * .0005, top - o * thick, top - up * .012 - o * thick * 1.2, C + up * .004 - o * thick]
+        v += [stand, stand + .003, stand + .014, stand * 2]
+    P = np.array(rows)
+    out = np.broadcast_to(o, P.shape).copy()
+    if fall:
+        out[:4] = 0
+    add_grid(F, 'collar', P, t, np.array(v), out)
+
+
+def patch(F, name, at, u, v, height, turn=.004):
+    """A pocket lying on the cloth. at(u, v) -> list of (piece, pattern point) ; height(u, v) metres off the cloth, falling to the cloth at the rim."""
+    N = vertex_normals(F.X, F.T)
+    uu, vv = np.meshgrid(u, v)
+    where = [at(a, b) for a, b in zip(uu.ravel(), vv.ravel())]
+    P, Q = np.zeros((uu.size, 3)), np.zeros((uu.size, 3))
+    for piece in {w[0] for w in where}:
+        i = [k for k, w in enumerate(where) if w[0] == piece]
+        P[i], Q[i] = lookup(F, F.names.index(piece), np.array([where[k][1] for k in i]), N)
+    P, Q = P.reshape(*uu.shape, 3), Q.reshape(*uu.shape, 3)
+    from scipy.ndimage import gaussian_filter
+    Q = np.stack([gaussian_filter(Q[..., k], 2, mode='nearest') for k in range(3)], 2)
+    P2 = np.stack([gaussian_filter(P[..., k], 1.2, mode='nearest') for k in range(3)], 2)
+    P2 = P + Q * np.maximum(((P2 - P) * Q).sum(2), 0)[..., None]
+    H = height(uu, vv)
+    P = P2 + Q * H[..., None]
+    add_grid(F, name, P, u, v, Q)
+
+
 def vertex_normals(X, T):
     n = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
     N = np.zeros_like(X)
@@ -225,7 +325,7 @@ def lookup(F, k, q, N):
 
 
 def save(path, F):
-    sides = {f'{p}.{k}': F.uv[i].round(5).tolist() for (p, k), i in F.edges.items()}
+    sides = {f'{p}.{k}': (F.boxes[p] if i is None else F.uv[i].round(5).tolist()) for (p, k), i in F.edges.items()}
     np.savez(path, X=F.X, T=F.T, uv=F.uv, tri=F.tri, map=F.map, piece=F.piece, names=F.names, sides=json.dumps(sides))
 
 

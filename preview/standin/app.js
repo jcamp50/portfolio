@@ -79,6 +79,7 @@ function see(x, y, z, m) { // one point with room m around it: where it shows, a
 function onScreen(x, y, z, m) { const a = around, p = a.p.set(x, y, z).applyMatrix4(a.view), w = -p.z; if (w < .2) return; const c = p.x / w, e = p.y / w, k = m / w; if (c - k < a.l) a.l = c - k; if (c + k > a.r) a.r = c + k; if (e - k < a.b) a.b = e - k; if (e + k > a.t) a.t = e + k; }
 function frameUp(dt) { const a = around, q = V(); a.view.copy(cam.matrixWorldInverse); a.l = a.b = a.x0 = a.z0 = 99; a.r = a.t = a.x1 = a.z1 = -99;
   for (const b of BONES) { Rb.B[b].getWorldPosition(q); see(q.x, q.y, q.z, b === 'chest' || b === 'hips' ? .3 : b === 'head' ? .26 : .2); }
+  if (Rb.worn.extras.has('santa')) { Rb.B.head.getWorldPosition(q); see(q.x, q.y + .2, q.z, .3); } if (Rb.worn.extras.has('backpack')) { Rb.build('extras', 'backpack')[0].children[0].getWorldPosition(q); see(q.x, q.y - .25, q.z, .42); }
   for (const k in G) if (G[k].visible && k !== 'top') { const o = G[k].matrixWorld.elements; for (const p of a.boxes[k] ??= outline(G[k])) see(p.x + o[12], p.y + o[13], p.z + o[14], .05); }
   if (G.work.visible) { office.chair.getWorldPosition(q); see(q.x, .55, q.z, .55); }
   for (const o of [bar, bell, ball, bb]) if (G[mode] === o.parent) { o.getWorldPosition(q); see(q.x, q.y, q.z, o === bar ? 1.2 : .16); } if (cans.parent === scene) { q.copy(cans.position); see(q.x, q.y + .12, q.z, .22); } if (dust.life > 0 && mode === 'gym') { dust.o.getWorldPosition(q); see(q.x, 1.2, q.z + .5, .9); }
@@ -111,26 +112,30 @@ function wiggle(dt, t) { still += dt; if (!hot && phone && !gy.act && (!trip.on 
 $('act').addEventListener('keydown', e => { if ((e.key !== ' ' && e.key !== 'Enter') || e.repeat) return; e.preventDefault(); mode === 'court' ? aimShot() : mode === 'pitch' ? touchBall() : use(['bar', 'bell', 'pull'][gy.n++ % 3]); }); $('act').addEventListener('keyup', () => letFly()); $('act').addEventListener('blur', () => letFly());
 
 /* ---------- fit ---------- */
-const HOLD = 4; let cat = 'tops', strike = 0, busy = false; const thumbs = {};
+const HOLD = 4; let cat = 'tops', strike = 0, busy = false;
 $('tabs').innerHTML = Object.keys(names).map(k => `<button role="tab" data-c="${k}" aria-selected="${k === cat}">${names[k]}</button>`).join('');
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c;[...$('tabs').children].forEach(x => x.setAttribute('aria-selected', x === b)); rack(); };
-const isOn = (c, id) => c === 'extras' ? Rb.worn.extras.has(id) : Rb.worn[c] === id;
-function rack() { $('items').innerHTML = Rb.ITEMS[cat].map(i => `<button data-i="${i.id}" aria-pressed="${isOn(cat, i.id)}">${thumbs[i.id] ? `<img src="${thumbs[i.id]}" alt="">` : '<i></i>'}${i.name}</button>`).join(''); }
-$('items').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.i; claim(id); Rb.wear(cat, cat !== 'extras' && isOn(cat, id) ? null : id); /* a second click takes it off */ strike = HOLD; hang();[...$('items').children].forEach(x => x.setAttribute('aria-pressed', isOn(cat, x.dataset.i))); };
-$('rand').onclick = () => { for (const c of ['tops', 'pants', 'shoes']) { const o = Rb.ITEMS[c].filter(i => i.id !== Rb.worn[c]); Rb.wear(c, o[Math.random() * o.length | 0].id); } for (const i of Rb.ITEMS.extras) if (Rb.worn.extras.has(i.id)) Rb.wear('extras', i.id); for (const i of Rb.ITEMS.extras) if (Math.random() < .3) { claim(i.id); Rb.wear('extras', i.id); } strike = HOLD + .6; spinT += Math.PI * 2; rack(); hang(); dice(); };
+// What I have picked but is still downloading: I keep the old piece on until the new one is ready.
+let want = {}, stockAt = 0; const recent = [], SHOWN = { tops: ['moto', 'crop', 'bayern'], pants: ['cargo', 'graph'], shoes: ['penny', 'clog', 'gel'] }; // what hangs on the rack
+const isOn = (c, id) => c === 'extras' ? Rb.worn.extras.has(id) : (c in want ? want[c] : Rb.worn[c]) === id;
+function rack() { $('items').innerHTML = Rb.ITEMS[cat].map(i => `<button data-i="${i.id}"><img src="wear/shots/${i.id}.webp" alt="">${i.name}</button>`).join(''); marks(); }
+function marks() { for (const x of $('items').children) { x.setAttribute('aria-pressed', isOn(cat, x.dataset.i)); x.setAttribute('aria-busy', cat in want && want[cat] === x.dataset.i); } }
+const piece = (c, id) => { const o = Rb.build(c, id); if (Rb.worn[c] !== id) o.forEach(x => x.visible = false); return o; };
+function change(picks) { Object.assign(want, picks); for (const c in want) if (want[c]) piece(c, want[c]); strike = HOLD; tryOn(); marks(); }
+function tryOn() { const all = Object.entries(want); if (!all.length || !all.every(([c, id]) => !id || piece(c, id).every(WEAR.settled))) return; want = {};
+  for (const [c, id] of all) { const old = Rb.worn[c]; Rb.wear(c, id); if (old && old !== id && !SHOWN[c].includes(old)) recent.push([c, old]); }
+  while (recent.length > 4) { const [c, id] = recent.shift(); if (Rb.worn[c] !== id && !recent.some(q => q[1] === id)) for (const o of Rb.build(c, id)) { o.geometry.dispose(); o.material.userData.pics?.forEach(t => t.dispose()); } } // hands graphics memory back; it returns by itself when I put the piece on again
+  strike = Math.max(strike, HOLD); hang(); marks(); }
+// While I stand at the closet, the rest of it downloads, one piece at a time.
+function stock(t) { if (mode !== 'fit' || trip.on || t < stockAt) return; stockAt = t + .35; for (const c in SHOWN) for (const i of Rb.ITEMS[c]) if (!piece(c, i.id).every(WEAR.settled)) return; stockAt = Infinity; }
+$('items').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.i; claim(id); if (cat === 'extras') { Rb.wear(cat, id); strike = HOLD; marks(); } else change({ [cat]: isOn(cat, id) ? null : id }); }; // a second click takes it off
+$('rand').onclick = () => { const o = {}; for (const c of ['tops', 'pants', 'shoes']) { const l = Rb.ITEMS[c].filter(i => !isOn(c, i.id)); o[c] = l[Math.random() * l.length | 0].id; } for (const i of Rb.ITEMS.extras) if (Rb.worn.extras.has(i.id)) Rb.wear('extras', i.id); for (const i of Rb.ITEMS.extras) if (Math.random() < .25) { claim(i.id); Rb.wear('extras', i.id); } change(o); strike = HOLD + .6; spinT += Math.PI * 2; dice(); };
 const PIPS = { 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }; let rolled = 5;
 function dice(first) { const b = $('rand'); if (!first) { let n; do n = 2 + Math.floor(Math.random() * 5); while (n === rolled); rolled = n; b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll'); } b.querySelector('g').innerHTML = PIPS[rolled].map(([x, y]) => `<circle cx="${12 + x * 4.3}" cy="${12 + y * 4.3}" r="1.75"/>`).join(''); } dice(true);
-// product shots of each piece, taken one per frame
-const TS = new T.Scene(), tc = new T.PerspectiveCamera(22, 1, .05, 20), queue = Object.keys(names).flatMap(c => Rb.ITEMS[c].map(i => [c, i])); TS.environment = scene.environment; { const k = new T.DirectionalLight('#fff', 1.6); k.position.set(1, 2, 2); TS.add(k); }
-const TQ = 220, tcv = document.createElement('canvas'); tcv.width = tcv.height = TQ; const card = new T.WebGLRenderTarget(TQ, TQ, { samples: 4, colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }); card.isXRRenderTarget = true; // this flag gives it the same colours as the screen
-const piece = (c, id) => { const o = Rb.build(c, id); if (!isOn(c, id)) o.forEach(x => { if (c !== 'extras' || x.parent !== stand) x.visible = false; }); return o; };
-function thumb() { const n = queue.findIndex(([c, i]) => piece(c, i.id).every(WEAR.settled)); if (n < 0) return false; const [c, i] = queue.splice(n, 1)[0], o = piece(c, i.id), g = new T.Group();
-  if (c === 'tops' || c === 'pants') o.forEach(x => g.add(new T.Mesh(x.geometry, x.material)));
-  else { o[0].fit?.(); const k = o[0].clone(); if (i.ear) { g.add(o[0].card()); k.children.forEach((b, j) => b.quaternion.copy(o[0].worn[j].q) && b.position.copy(o[0].worn[j].p)); } k.visible = true; k.position.set(0, 0, 0); if (i.ear) { k.scale.setScalar(1); k.rotation.set(0, 0, 0); } if (c === 'shoes') { k.rotation.y = 1.15; const j = k.clone(); j.position.set(.09, 0, -.12); g.add(j); } g.add(k); }
-  TS.add(g); g.rotation.y = c === 'shoes' ? 0 : i.id === 'cap' || i.ear ? .7 : .28; g.updateMatrixWorld(true); const bx = new T.Box3().setFromObject(g), m = bx.getCenter(V()), s = bx.getSize(V()), q = Math.max(s.x, s.y) * .56 + s.z * .2; tc.position.set(m.x, m.y + q * (c === 'shoes' ? 1.6 : .35), m.z + q / Math.tan(.192)); tc.lookAt(m); tc.updateMatrixWorld();
-  r.setRenderTarget(card); r.clear(); r.render(TS, tc); const px = new Uint8Array(TQ * TQ * 4), d = new ImageData(TQ, TQ); r.readRenderTargetPixels(card, 0, 0, TQ, TQ, px); r.setRenderTarget(null);
-  for (let y = 0; y < TQ; y++) for (let x = 0; x < TQ; x++) { const a = ((TQ - 1 - y) * TQ + x) * 4, b = (y * TQ + x) * 4, k = px[a + 3]; for (let n = 0; n < 3; n++) d.data[b + n] = k ? px[a + n] * 255 / k : 0; d.data[b + 3] = k; } tcv.getContext('2d').putImageData(d, 0, 0); thumbs[i.id] = tcv.toDataURL(); TS.remove(g); if (c === cat || !queue.length) rack(); return true; }
-/* After the product shots, every spot is drawn once while I stand in the hero, on the real canvas because graphics chips prepare for that one, and painted over before anyone sees it. The first walk there then has nothing left to load. */
+// The pictures in the list are made by tools/garments/shots.mjs. Here the pieces on the rack are waited for, then drawn once.
+const tc = new T.PerspectiveCamera(22, 1, .05, 20), queue = Object.keys(SHOWN).flatMap(c => SHOWN[c].map(id => [c, id]));
+const arrive = () => { const n = queue.findIndex(([c, id]) => piece(c, id).every(WEAR.settled)); if (n >= 0) queue.splice(n, 1); };
+/* Then every spot is drawn once while I stand in the hero, on the real canvas because graphics chips prepare for that one, and painted over before anyone sees it. The first walk there then has nothing left to load. */
 Props.ready(() => { around.boxes = {}; });
 const ahead = Object.keys(G).filter(k => k !== 'top'); let ready = 0;
 function rehearse() { if (!Props.done) return; if (!ready) { ready = 1; const go = () => { ready = 2; }; r.compileAsync ? r.compileAsync(scene, cam).then(go, go) : go(); return; } if (ready < 2 || trip.on) return;
@@ -138,15 +143,16 @@ function rehearse() { if (!Props.done) return; if (!ready) { ready = 1; const go
 // the rack behind it holds the real pieces
 const hung = []; { Props.node('closet', 'frame', G.fit);
   const onRail = (c, it, x, up, h, y) => { const g = new T.Group(); piece(c, it.id).forEach(o => { const q = new T.Mesh(o.geometry, o.material); q.position.y = up - 1.76; if (c === 'pants') q.position.z = .083; q.castShadow = true; g.add(q); }); Props.node('closet', c === 'pants' ? 'clips' : 'hanger', g); g.position.set(x, 1.76, -.8); g.rotation.y = x < 0 ? .95 : -.95; g.scale.setScalar(.94); const k = Props.node('closet', 'hook'); k.rotation.y = PI / 2 - g.rotation.y; g.add(k); G.fit.add(g); hung.push([g, c, it.id]); touchable('fit', G.fit, .34, h, .4, x, y, -.8, () => swap(c, it.id), g); };
-  Rb.ITEMS.tops.forEach((it, i) => onRail('tops', it, [-.84, -.5, .5][i], .2, .75, 1.35)); Rb.ITEMS.pants.forEach(it => onRail('pants', it, .84, .63, 1.02, 1.18)); // one pair is always free
-  Rb.ITEMS.shoes.forEach((it, i) => { const g = new T.Group(), x = [-.5, .5, .86][i], o = piece('shoes', it.id); for (const k of [1, -1]) { const c = o[k > 0 ? 0 : 1].clone(); c.visible = true; c.position.set(k * .062, .083, 0); g.add(c); } g.position.set(x, .141, -.76); G.fit.add(g); hung.push([g, 'shoes', it.id]); touchable('fit', G.fit, .3, .2, .36, x, .24, -.72, () => swap('shoes', it.id), g); }); }
-function hang() { for (const [g, c, id] of hung) { g.visible = Rb.worn[c] !== id; if (c === 'pants') g.position.x = HIT.find(h => h.obj === g).b.position.x = Rb.worn.pants ? .84 : id === 'graph' ? .96 : .74; } } hang(); // both pairs share a spot, and move apart when I wear neither
-function swap(c, id) { Rb.wear(c, id); strike = HOLD; hang(); rack(); }
+  const all = (c, f) => SHOWN[c].forEach((id, i) => f(Rb.ITEMS[c].find(q => q.id === id), i));
+  all('tops', (it, i) => onRail('tops', it, [-.84, -.5, .5][i], .2, .75, 1.35)); all('pants', it => onRail('pants', it, .84, .63, 1.02, 1.18));
+  all('shoes', (it, i) => { const g = new T.Group(), x = [-.5, .5, .86][i], o = piece('shoes', it.id); for (const k of [1, -1]) { const c = o[k > 0 ? 0 : 1].clone(); c.visible = true; c.position.set(k * .062, .083, 0); g.add(c); } g.position.set(x, .141, -.76); G.fit.add(g); hung.push([g, 'shoes', it.id]); touchable('fit', G.fit, .3, .2, .36, x, .24, -.72, () => swap('shoes', it.id), g); }); }
+function hang() { for (const [g, c, id] of hung) g.visible = Rb.worn[c] !== id; const p = hung.filter(([g, c]) => c === 'pants' && g.visible); p.forEach(([g], i) => { g.position.x = HIT.find(h => h.obj === g).b.position.x = .85 + (i - (p.length - 1) / 2) * .22; }); } hang(); // the trousers share the end of the rail
+function swap(c, id) { claim(id); change({ [c]: id }); }
 
 // photo
 const PIC = document.createElement('canvas'); PIC.width = 1080; PIC.height = 1350; let picURL = '', prev = null;
 $('snap').onclick = () => { if (busy) return; busy = true; strike = 2.2; spinT = Math.round(spinT / (Math.PI * 2)) * Math.PI * 2 + .22; const b = $('snap'); let n = 3; b.textContent = n; const t = setInterval(() => { if (--n) return b.textContent = n; clearInterval(t); b.textContent = 'Take the photo'; shoot(); busy = false; }, 550); };
-function shoot() { const pr = r.getPixelRatio(), g = PIC.getContext('2d'); r.setPixelRatio(1); r.setSize(1080, 1350, false); set.visible = false; cam.clearViewOffset(); cam.aspect = .8; cam.position.set(0, 1.12, 5); cam.lookAt(0, .79, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); S.floor.position.set(0, 0, 0); S.floor.scale.set(6.4, 1, 6); r.render(scene, cam);
+function shoot() { const pr = r.getPixelRatio(), g = PIC.getContext('2d'); r.setPixelRatio(1); r.setSize(1080, 1350, false); set.visible = false; cam.clearViewOffset(); cam.aspect = .8; { const k = Rb.worn.extras.has('santa') ? 1.05 : 1; cam.position.set(0, 1.12 * k, 5 * k); cam.lookAt(0, .79 * k, 0); } cam.updateProjectionMatrix(); cam.updateMatrixWorld(); S.floor.position.set(0, 0, 0); S.floor.scale.set(6.4, 1, 6); r.render(scene, cam);
   const k = g.createLinearGradient(0, 0, 0, 1350); k.addColorStop(0, '#d6d4cf'); k.addColorStop(1, '#b9b7b1'); g.fillStyle = k; g.fillRect(0, 0, 1080, 1350); g.fillStyle = '#f4f3ef'; g.font = '700 222px Geist, Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.letterSpacing = '-14px'; g.fillText('Jordan-O1', 532, 318); g.letterSpacing = '0px'; g.drawImage(reel, 0, 0);
   g.fillStyle = '#141414'; g.textAlign = 'left'; g.font = '500 25px Geist, Helvetica, Arial, sans-serif'; const L = wearing(); if (!L.length) L.push('Just the shell'); L.forEach((s, i) => g.fillText(s, 44 + Math.floor(i / 3) * 372, 1238 + i % 3 * 34)); /* three to a column, under my feet */ g.textAlign = 'right'; g.fillText(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), 1036, 1306);
   set.visible = true; r.setPixelRatio(pr); size(); picURL = PIC.toDataURL('image/jpeg', .9); $('pic').src = picURL; $('wearing').textContent = 'Wearing: ' + L.join('. ') + '.'; $('sr').textContent = ''; if (!calm) $('flash').animate([{ opacity: 1 }, { opacity: 0 }], 420); $('shot').showModal(); }
@@ -388,7 +394,8 @@ const office = new T.Group(); office.rotation.y = MODES.work.yaw; G.work.add(off
 const SIT = { hy: -.4, hz: -.03, flx: .13, frx: -.13, flz: .36, frz: .4, fla: .12, fra: -.12, wx: .05, cx: .06, rate: 8, ikRate: 14 }, pL = () => dir(.55, -1, -.35), pR = () => dir(-.55, -1, -.35);
 /* Sitting down: the chair rolls out as I come in from the side, I lower myself, and pull it up to the desk. q runs from standing (0) through seated (.5) to pulled in (1), and backwards when I leave. */
 const seat = { q: 0, to: null }, ROLL = .46;
-function settleIn(dt) { const w = spot('work'), s = seat, down = () => smooth(0, .52, s.q), up = () => smooth(.48, 1, s.q);
+const bagSpot = new T.Object3D(); bagSpot.position.set(1.0, .5, .3); bagSpot.rotation.set(.1, 2.7, 0); office.add(bagSpot); // my backpack stands on the floor while I sit
+function settleIn(dt) { if (Rb.worn.extras.has('backpack')) Rb.build('extras', 'backpack')[0].rest(smooth(.02, .4, seat.q), bagSpot); const w = spot('work'), s = seat, down = () => smooth(0, .52, s.q), up = () => smooth(.48, 1, s.q);
   if (s.to) { s.q = calm ? 0 : s.q - dt / .8; if (s.q <= 0) { const m = s.to; s.q = 0; s.to = null; P.copy(w); route(m, 'work'); } }
   else if (mode === 'work' && !trip.on && ears.act !== 'grab' && (s.q > 0 || P.distanceTo(w) < .05)) s.q = calm ? 1 : Math.min(1, s.q + dt / 1.1);
   if (s.q > 0) { const z = -ROLL * (down() - up()), y = MODES.work.yaw; P.copy(spot('work', Math.sin(y) * z, Math.cos(y) * z)); }
@@ -500,7 +507,7 @@ function pace(ms) { const g = ms - ft, f = speed; if (!ft) { ft = ms; return; } 
     if (f.from && was > 1 && mean > f.from * .92) { f.cut[mode] = 0; f.from = 0; f.deaf = ms + 60000; resharp(); return; } // less to draw changed nothing (a phone saving battery runs at 30), so stay sharp
     if (sharp() > low() + .001) { f.from ||= mean; f.cut[mode]++; resharp(); } }
   else { f.good += mean * 45 / 1000; f.from = 0; if (f.up && f.good > 3) f.up = false; if (was && f.good > (f.wait[mode] || 10)) { f.cut[mode]--; f.good = 0; f.up = true; resharp(); } } }
-function frame(ms) { requestAnimationFrame(frame); const t = ms / 1000, dt = clamp(t - last, .001, .05); last = t; if (!seen || document.hidden) { ft = 0; return; } pace(ms); step(t, dt); if (queue.length && t > .6) thumb(); else if (ahead.length && t > .6 && !queue.length) rehearse(); draw(dt); }
+function frame(ms) { requestAnimationFrame(frame); const t = ms / 1000, dt = clamp(t - last, .001, .05); last = t; if (!seen || document.hidden) { ft = 0; return; } pace(ms); step(t, dt); tryOn(); if (queue.length && t > .6) arrive(); else if (ahead.length && t > .6 && !queue.length) rehearse(); else stock(t); draw(dt); }
 const facing = c => ears.turn !== null ? ears.turn : mode === 'court' ? Math.atan2(RIM.x - roam.x, RIM.z) : mode === 'pitch' ? sb.yaw : c.yaw || 0;
 // Phones: the scene ends at a line with the text below it. The line moves at the same pace as the camera, and my shoes always stay above it while I am on my feet.
 const UPRIGHT = { tall: 2.06, h: .97 }, sole = V(); let drawn = 0;
@@ -513,6 +520,7 @@ function footing(to, k) {
 function step(t, dt) {
   const c = MODES[mode]; let f = { sy: 0, up: .16, ...c }; if (phone) { const free = short * (mode === 'top' ? .66 : zone === 'sport' ? .64 : .47), m = mode === 'work' && seat.q < .3 ? UPRIGHT : { ...(c.up && { up: c.up }), ...c.m }; f = { sx: 0, h: .93, up: .16, ...m, d: m.tall * .92 * H / (free - 60) / .4617, sy: (H / 2 - (50 + free) / 2) / H, line: free }; } else if (dock.h) { const up = dock.h + (mode === 'work' ? 44 : 0); f.sy += up / 2 / H; f.d *= H / (H - up); } // keep my feet above the player
   let p; strike = Math.max(0, strike - dt); if (strike && !wasStrike) pz = (pz + 1) % POSES.length; wasStrike = !!strike;
+  if (mode === 'top' && !phone && Rb.worn.extras.has('santa')) { f.d *= 1.05; f.h += .055; } // room for the hat
   settleIn(dt); if (seat.q > 0 && seat.q < 1) p = perch(t); else if (trip.on) { p = walk(dt); if (sb.run && mode === 'pitch') Object.assign(p, { nx: .3, Lz: .3, Rz: .3, wx: .13, hy: p.hy - .02 }); } if (arriving) veil();
   if (mode === 'work' && (trip.on || seat.q < .3) && !calm) { f.h = Math.max(f.h, 1.02); f.d *= 1.16; } // stay wide until I sit down
   const near = y => y + Math.round((spin - y) / (2 * PI)) * 2 * PI, sp = Math.hypot(trip.v.x, trip.v.z), face = trip.on && trip.u < .82 && sp > .2; if (mode !== 'top' && mode !== 'fit') spinT = Math.round(spinT / (2 * PI)) * 2 * PI; const yaw = face ? near(Math.atan2(trip.v.x, trip.v.z)) : seat.q > 0 ? near(MODES.work.yaw) : trip.on ? near(facing(c)) : spinT + facing(c); spin += (yaw - spin) * (1 - Math.exp(-(trip.on ? 11 : 7) * dt)); Rb.root.rotation.y = spin; Rb.root.updateMatrixWorld(true);

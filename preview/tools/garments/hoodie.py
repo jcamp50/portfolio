@@ -1,16 +1,21 @@
-"""Supreme x True Religion zip hoodie: heavy fleece, dropped shoulder, ribbed cuffs and hem, hood worn down.
+"""Sweatshirts and jackets: python hoodie.py hoodie | crop | moto
 
-Pattern y = 0 is the neck point; the front matches the flat product photo at 1.33 mm per pixel."""
+hoodie: Supreme x True Religion zip hoodie, heavy fleece, dropped shoulder, ribbed cuffs and hem, hood worn down; crop: Hours cropped
+pullover hoodie; moto: brown leather cafe racer jacket. Pattern y = 0 is the neck point; the hoodie front matches the flat product photo at 1.33 mm per pixel."""
+import sys
 import numpy as np
 from scipy.optimize import brentq
 from cloth import *
 from tee import FOLD
 
-NECK, SH, CH, LEN = .08, .258, .312, .645
-RIB, CUFFH = .062, .065
+# neck and shoulder half widths, half chest, length to the hem band, band height, cuff height, sleeve length, cuff opening, how tightly bands gather, bend
+STYLES = {'hoodie': dict(NECK=.08, SH=.258, CH=.312, LEN=.645, RIB=.062, CUFFH=.065, sl=.43, cuff=.125, cw=.098, gather=.86, bend=1.2e-7),
+          'crop': dict(NECK=.082, SH=.288, CH=.332, LEN=.505, RIB=.066, CUFFH=.065, sl=.395, cuff=.128, cw=.096, gather=.84, bend=1.4e-7),
+          'moto': dict(NECK=.076, SH=.244, CH=.302, LEN=.565, RIB=.046, CUFFH=.045, sl=.42, cuff=.124, cw=.12, gather=.975, bend=1.6e-8)}
 
 
-def hoodie(h):
+def hoodie(h, st='hoodie'):
+    NECK, SH, CH, LEN, RIB, CUFFH, sl, cuff, cw, gather = (STYLES[st][k] for k in ('NECK', 'SH', 'CH', 'LEN', 'RIB', 'CUFFH', 'sl', 'cuff', 'cw', 'gather'))
     G = Garment(h)
     n = lambda l: max(2, round(length(l) / h))
     arm = curve((SH, -.06), (SH - .008, -.14), (SH + .004, -.21), (CH, -.27))
@@ -29,14 +34,14 @@ def hoodie(h):
         G.piece_(name, {'neckR': (mir(neck), nn), 'neckL': (neck, nn), 'shL': (shl, ns), 'armL': (arm, na), 'sideL': (side, nd), 'hemL': (np.array([(w, -LEN), (0, -LEN)]), nh), 'hemR': (np.array([(0, -LEN), (-w, -LEN)]), nh),
                         'sideR': (mir(side), nd), 'armR': (mir(arm), na), 'shR': (mir(shl), ns)}, place, flip=z < 0)
         # ribbed hem, cut shorter than the body
-        r = w * .86
+        r = w * gather
         G.piece_('rib' + name, {'topL': (np.array([(r, 0), (0, 0)]), nh), 'topR': (np.array([(0, 0), (-r, 0)]), nh), 'r': (np.array([(-r, 0), (-r, -RIB)]), None), 'edge': (np.array([(-r, -RIB), (r, -RIB)]), 2 * nh), 'l': (np.array([(r, -RIB), (r, 0)]), None)},
                  lambda q, z=z, r=r: (q[0] * w / r, Y0 - LEN + q[1], z * .175 * np.sqrt(max(0, 1 - (q[0] / (r + .002)) ** 2))), flip=z < 0)
         G.sew((name, 'hemL'), ('rib' + name, 'topL'))
         G.sew((name, 'hemR'), ('rib' + name, 'topR'))
     G.sew(('ribfront', 'l'), ('ribback', 'l'))
     G.sew(('ribfront', 'r'), ('ribback', 'r'))
-    cap, sl, cuff = .085, .43, .125
+    cap = .085
     L = length(arm)
     capf = lambda b: curve((-b, 0), (-b * .62, cap * .3), (-b * .3, cap * .84), (0, cap), (b * .3, cap * .84), (b * .62, cap * .3), (b, 0))
     b = brentq(lambda b: length(capf(b)) - 2 * L, .1, .5)
@@ -52,7 +57,6 @@ def hoodie(h):
             return (M @ np.array([k * np.cos(a) * r, -(.17 - q[1]), -np.sin(a) * r, 1]))[:3]
         G.piece_('sleeve' + sd, {'capF': (c[:m + 1], na), 'capB': (c[m:], na), 'seamB': (sb, None), 'open': (np.array([(cuff, -sl), (-cuff, -sl)]), no), 'seamF': (mir(sb), None)},
                  lambda q: place(q, np.interp(-q[1], -sb[:, 1], sb[:, 0])), flip=k < 0)
-        cw = .098
         G.piece_('cuff' + sd, {'top': (np.array([(cw, 0), (-cw, 0)]), no), 'l': (np.array([(-cw, 0), (-cw, -CUFFH)]), None), 'edge': (np.array([(-cw, -CUFFH), (cw, -CUFFH)]), no), 'r': (np.array([(cw, -CUFFH), (cw, 0)]), None)},
                  lambda q: place((q[0], q[1] - sl), cw), flip=k < 0)
         G.sew(('sleeve' + sd, 'open'), ('cuff' + sd, 'top'))
@@ -62,6 +66,8 @@ def hoodie(h):
         G.sew(('sleeve' + sd, 'seamF'), ('sleeve' + sd, 'seamB'), flip=True)
         G.sew(('front', 'sh' + sd), ('back', 'sh' + sd))
         G.sew(('front', 'side' + sd), ('back', 'side' + sd))
+    if st == 'moto':
+        return G.build()
     # hood: two halves joined over the top and down the back; 0 = face edge
     lf, lb = length(nf), length(nb)
     bot = curve((0, 0), (lf * .5, -.012), (lf, -.008), (lf + lb, .012), n=60)
@@ -92,7 +98,7 @@ def hoodie(h):
 smoothstep = lambda t: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, t)))
 
 
-def run(h1=.0175, h2=.0095):
+def run(st='hoodie', h1=.0175, h2=.0095):
     _, fr = poses()
 
     def bodyof(t):
@@ -105,6 +111,8 @@ def run(h1=.0175, h2=.0095):
         return np.vstack([A, [0, 1.655, -.005, 0, 1.72, 0, .098 if head else 1e-3, .1 if head else 1e-3]]), S, c
 
     def throw(G, end=110, start=6):
+        if st == 'moto':
+            return None
         """Guide the hood off the head and onto the back, then let go. Rows: pattern point -> where it should head."""
         C = np.array([(0, 0, .0, 1.44, .085), (0, .08, .085, 1.475, .05), (0, .17, .122, 1.478, -.05), (0, .26, .092, 1.458, -.15), (0, .345, .0, 1.435, -.205),
                       (.12, .10, .12, 1.45, -.05), (.12, .22, .10, 1.42, -.15), (.12, .345, .0, 1.40, -.215), (.2, .02, .03, 1.46, -.085), (.2, .1, .07, 1.42, -.13), (.24, .15, .0, 1.38, -.15), (.2, .25, .05, 1.34, -.17), (.17, .31, 0, 1.33, -.19)])
@@ -123,24 +131,30 @@ def run(h1=.0175, h2=.0095):
         return cb
     ease = lambda a, b, n: [a + (b - a) * (.5 - .5 * np.cos(np.pi * i / n)) for i in range(n)]
     def bends(G):
+        if st == 'moto':
+            return STYLES[st]['bend']
         # the hood is folded over, so let it bend far more easily than the body
         h = np.isin(G.piece, [G.names.index(p) for p in ('hoodL', 'hoodR')])
         v = np.zeros(len(G.X), bool)
         v[G.map[h]] = True
-        return np.where(v[G.Bi].any(1), 2.5e-5, 1.2e-7)
+        return np.where(v[G.Bi].any(1), 2.5e-5, STYLES[st]['bend'])
     kw = dict(stretch=1e-8, gap=.008, log=True)
-    G = hoodie(h1)
+    G = hoodie(h1, st)
     X = simulate(G, [0] * 45 + ease(0, 1, 60) + [1] * 5 + [2] * 90, bodyof, relax=14, mu=.5, cb=throw(G), bend=bends(G), **kw)
-    F = hoodie(h2)
+    F = hoodie(h2, st)
     F.X = refine(G, F, X)
     F.X = simulate(F, [2] * 80, bodyof, relax=3, subs=30, damp=2.5, mu=.5, bend=bends(F), cb=throw(F, 45, 0), **kw)
     return F
 
 
 if __name__ == '__main__':
-    F = run()
+    st = sys.argv[1] if len(sys.argv) > 1 else 'hoodie'
+    F = run(st)
+    if st == 'moto':
+        collar(F, [('front', 'neckL', False, (.04, 1)), ('back', 'neckL', True, (0, 1)), ('back', 'neckR', True, (0, 1)), ('front', 'neckR', False, (0, .96))], stand=.042, taper=.95, lean=.1)
+    else:
+        strip(F, 'foldhood', [[('hoodL', 'face', True), ('hoodR', 'face', False)]], FOLD)
     strip(F, 'foldhem', [[('ribfront', 'edge', True), ('ribback', 'edge', False)]], FOLD)
     strip(F, 'foldsleeve', [[('cuffL', 'edge', False)], [('cuffR', 'edge', False)]], FOLD)
-    strip(F, 'foldhood', [[('hoodL', 'face', True), ('hoodR', 'face', False)]], FOLD)
-    save('/tmp/g/hoodie.npz', F)
+    save(f'/tmp/g/{st}.npz', F)
     print(len(F.X), len(F.T))
