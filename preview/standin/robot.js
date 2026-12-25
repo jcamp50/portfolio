@@ -333,6 +333,8 @@ let prevHead = V(), prevVel = V(); const aimed = { L: 0, R: 0 }, girth = { x: .1
 /* How far a point has to move, sideways or forward, to be out of my chest and stomach with the top I have on. */
 function outOf(p) { const out = V(); for (const [b, lo, hi] of [['chest', -.14, .16], ['hips', -.06, .13]]) { const q = B[b].worldToLocal(p.clone()), w = smooth(lo - .05, lo, q.y) * smooth(hi + .05, hi, q.y); if (!w) continue; const D = q.z > 0 ? girth.f : girth.b, m = Math.hypot(q.x / girth.x, q.z / D); if (m >= 1) continue;
     const k = 1 / Math.max(m, .2), to = V(q.x * k, 0, q.z * k); out.add(to.sub(V(q.x, 0, q.z)).multiplyScalar(w).transformDirection(B[b].matrixWorld).multiplyScalar(Math.hypot(q.x, q.z) * (k - 1) * w)); break; } return out; }
+// and what takes it off my head and the paper on it, which together are roughly an egg
+function offFace(p) { const q = B.head.worldToLocal(p); q.y -= .1; q.z -= .008; const m = Math.hypot(q.x / .108, q.y / .14, q.z / .13); return m >= 1 ? V() : q.multiplyScalar(1 / Math.max(m, .3) - 1).applyQuaternion(B.head.getWorldQuaternion(q2)); }
 function pose(p, dt, rate = 9) {
   const k = 1 - Math.exp(-rate * dt); for (const n in REST) now[n] += ((p[n] ?? REST[n]) - now[n]) * (p.plant && /^f[lr][xyz]$/.test(n) ? 1 : k); // planted feet do not lag, so they do not slide
   const n = now, set = (b, x, y, z, o = 'XYZ') => B[b].quaternion.setFromEuler(e3.set(x, y, z, o));
@@ -345,8 +347,10 @@ function pose(p, dt, rate = 9) {
     const h = B['ha' + s]; h.quaternion.setFromEuler(e3.set(n.wr, tg && p.grip ? 0 : -d * (n.pron + (d > 0 ? n.pronL : 0)), 0)); { // a hand can be told where its fingers point and which way its back faces
       const a = p['aim' + s], w = aimed[s] += ((a ? 1 : 0) - aimed[s]) * (1 - Math.exp(-12 * dt)); if (a) { const y = a[0].clone().normalize().negate(), z = a[1].clone().negate(); z.addScaledVector(y, -z.dot(y)).normalize(); (h.aim ??= new T.Quaternion()).setFromRotationMatrix(m4.makeBasis(y.clone().cross(z), y, z)); }
       if (w > .01 && h.aim) h.quaternion.slerp(q2.copy(h.parent.getWorldQuaternion(q1).invert()).multiply(h.aim), w); }
-    if (!p.grip) for (const f of [V(0, -.01, 0), V(0, -.075, 0)]) { h.updateMatrixWorld(true); const push = outOf(h.localToWorld(f)); if (push.lengthSq() < 1e-6) continue; const e = B['fa' + s].getWorldPosition(V()).sub(B['ua' + s].getWorldPosition(V())), keep = h.getWorldQuaternion(new T.Quaternion()); ik(B['ua' + s], B['fa' + s], L.ua, L.fa, h.getWorldPosition(V()).add(push), e, false); h.quaternion.copy(B['fa' + s].getWorldQuaternion(q1).invert()).multiply(keep); }
+    const shift = push => { if (push.lengthSq() < 1e-6) return; const e = B['fa' + s].getWorldPosition(V()).sub(B['ua' + s].getWorldPosition(V())), keep = h.getWorldQuaternion(new T.Quaternion()); ik(B['ua' + s], B['fa' + s], L.ua, L.fa, h.getWorldPosition(V()).add(push), e, false); h.quaternion.copy(B['fa' + s].getWorldQuaternion(q1).invert()).multiply(keep); };
+    if (!p.grip) for (const f of [V(0, -.01, 0), V(0, -.075, 0)]) { h.updateMatrixWorld(true); shift(outOf(h.localToWorld(f))); }
     const c = p.grip ? 1.25 : n.curl + (d > 0 ? n.curlL : 0); h.fingers.forEach((j, i) => j.forEach((g, m) => g.rotation.x = -(i === 4 ? c * .5 : c * [.7, 1, .8][m] * (1 + (i - 1.5) * .06))));
+    if (!p.grip) for (const o of [h, h.fingers[1][0], h.fingers[0][2], h.fingers[3][2], h.fingers[1][2]]) { h.updateMatrixWorld(true); shift(offFace(V().setFromMatrixPosition(o.matrixWorld))); }
     const a = s === 'L' ? 'fl' : 'fr'; foot.set(n[a + 'x'], .08 + n[a + 'y'], n[a + 'z']).applyMatrix4(root.matrixWorld);
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
