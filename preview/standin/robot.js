@@ -266,6 +266,10 @@ const ITEMS = {
     { id: 'shades', name: 'Shades, over the paper', bone: 'head', make: () => { const g = new T.Group(); for (const k of [1, -1]) { const l = box(.058, .034, .007, .003, MAT.gloss); l.position.set(.034 * k, .118, .121); l.rotation.y = .2 * k; g.add(l); const a = box(.005, .009, .12, .001, MAT.dark); a.position.set(.09 * k, .124, .05); g.add(a); const h = box(.034, .009, .006, .001, MAT.dark); h.position.set(.076 * k, .124, .112); h.rotation.y = .42 * k; g.add(h); } g.add(at(box(.018, .006, .006, .001, MAT.dark), 0, .124, .125)); return g; } }
   ]
 };
+/* the pair that lives on the speaker. Origin at the head joint, cups at the ears, band over the top */
+function cans() { const g = new T.Group(), a = new T.MeshPhysicalMaterial({ color: '#17181a', roughness: .45, clearcoat: .3 }), pad = foam('#2b2c2f'), band = mesh(new T.BufferGeometry(), a), inner = mesh(new T.BufferGeometry(), pad); g.add(band, inner);
+  for (const k of [1, -1]) { const c = new T.Group(); c.position.set(.104 * k, .1, -.008); c.rotation.z = -.05 * k; c.add(at(cyl(.043, .02, a, 'x'), .017 * k, 0, 0), at(cyl(.034, .006, MAT.metal, 'x'), .029 * k, 0, 0), at(cyl(.029, .008, a, 'x'), .03 * k, 0, 0), mesh(new T.TorusGeometry(.031, .012, 16, 40).rotateY(Math.PI / 2), pad)); c.scale.z = .9; g.add(c); }
+  g.fit = () => { const top = worn.extras.has('beanie') ? .312 : worn.extras.has('cap') ? .28 : .25; if (top === g.top) return; g.top = top; const arc = (rx, h) => new T.CatmullRomCurve3(Array.from({ length: 17 }, (_, i) => { const q = i / 16 * Math.PI; return V(Math.cos(q) * rx, .1 + Math.sin(q) ** .8 * (h - .1), -.01); })); band.geometry.dispose(); band.geometry = new T.TubeGeometry(arc(.119, top), 60, .0075, 12).scale(1, 1, 1.5); inner.geometry.dispose(); inner.geometry = new T.TubeGeometry(arc(.113, top - .009), 60, .006, 10).scale(1, 1, 1.7); }; g.fit(); return g; }
 const CH = V(0, 1.2, 0); // chest bone in the bind pose
 function skin(x, y, side) { // depth of the current top at a point, front or back
   const it = cache['tops' + worn.tops]; if (!it) return side * .12; const p = it[0].geometry.attributes.position; let best = 9, z = side * .1;
@@ -320,6 +324,6 @@ function pose(p, dt, rate = 9) {
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();
 
-const Rb = { after, shell, fuse, still, root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
+const Rb = { after, cans, shell, fuse, still, root, B, ITEMS, worn, wear, build, pose, palm, now, REST, MAT, L, cloth, foam, mesh, cyl, at, box, loft, R, V, canvas, tex, noise, clamp, mix, smooth, scene: null };
 window.Rb = Rb;
 }
