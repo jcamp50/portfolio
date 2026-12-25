@@ -92,6 +92,8 @@ pen = [lathe([(0, -.071), (.0008, -.0705), (.0011, -.066), (.0031, -.056), (.004
 add([p.rx(PI / 2).ry(.5).move(-.345, TOP + .0135 + .0047, .72) for p in pen])
 
 # ---------------------------------------------------------------- task chair
+CHAIR = []  # on its own node, because it rolls
+add = CHAIR.append
 SY = .46
 u = np.linspace(-1, 1, 9)
 def seat(a, b, up):  # a across, b front to back
@@ -162,5 +164,5 @@ for i in range(5):
     q += [p.ry(turn).move(.262, .0285, 0) for p in w]
     add([p.ry(a).move(0, 0, cz) for p in q])
 
-NODES = {'still': STILL, 'lid': LID, 'mug': MUG}
+NODES = {'still': STILL, 'chair': CHAIR, 'lid': LID, 'mug': MUG}
 AT = {'mug': (mx, TOP, mz), 'lid': (0, TOP + .0135, .615, .3)}
