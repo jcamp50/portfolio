@@ -79,7 +79,10 @@ NB = dict(GEL, side=('2/nb_out.jpg', '2/nb_in.jpg'), top=None, back='2/nb_back.j
     bottom=[(18, 688), (60, 716), (110, 732), (200, 740), (420, 741), (470, 726), (530, 722), (600, 738), (720, 745), (850, 742), (950, 727), (1080, 688), (1194, 590)],
     joint=[(18, 580), (60, 577), (120, 581), (220, 590), (340, 604), (450, 624), (600, 649), (720, 654), (850, 653), (950, 650), (1040, 632), (1130, 602), (1194, 560)],
     open=[(100, 262), (150, 252), (185, 262), (230, 330), (275, 356), (315, 362), (360, 340), (400, 290), (435, 256), (480, 249), (560, 272), (640, 318), (760, 396), (900, 452)],
-    tongue=(262, 606, .034), lace=(150, 150, 148), lacew=(.0032, .0018), lining=(204, 204, 200), tong=(140, 141, 141), sole=(40, 39, 38), label=None, insole=None, bedc=(206, 178, 104), flare=.0035)
+    tongue=(262, 604, .036), wide=.0285, laces=[(p, .8) for p in (384, 424, 464, 506, 548, 578)], lace=(136, 138, 142), lacew=(.0041, .0013), lining=(204, 204, 200), tong=(106, 114, 115), sole=(40, 39, 38), label=None, insole=None, bedc=(206, 178, 104), flare=.0035,
+    # corners of the badges on the side photos: top left, top right, bottom right, bottom left; the left shoe turns them back to read properly
+    decals=[(0, [(530, 362), (665, 406), (578, 521), (438, 476)], .07, (1624, 818, 206, 146)), (1, [(549, 502), (657, 464), (730, 559), (618, 595)], .07, (1836, 818, 206, 146)), (0, [(166, 414), (246, 426), (243, 449), (164, 437)], 0, (1624, 970, 206, 50))])
+NB['pairs'] = [(a, (b[0], b[1] - max(0, b[1] - 440) * .11)) for a, b in GEL['pairs']]  # the lacing ends higher up than on the other runner
 # J is the sole's edge and O the edge of the opening, both on the top photo, then how high the opening is on the side photo
 ring = lambda rows: dict(pairs=[(a, b) for a, b, _ in rows], openy=[y for *_, y in rows])
 PENNY = dict(ring([((476, 64), (476, 74), 392), ((430, 80), (441, 100), 396), ((395, 120), (422, 145), 408), ((376, 186), (408, 190), 420), ((367, 264), (391, 264), 443), ((353, 365), (376, 350), 471), ((332, 436), (370, 412), 487),
@@ -101,6 +104,7 @@ CLOG = dict(ring(up([((480, 1243), (480, 1224), 490), ((400, 1228), (410, 1210),
     open=[(60, 490), (250, 490), (286, 479), (350, 447), (436, 364), (479, 350), (600, 345)], bed=[(60, 512), (120, 520), (250, 528), (400, 520), (600, 545), (900, 572), (1149, 552)],
     ridge=[(560, 270), (619, 296), (665, 326), (722, 369), (765, 401), (808, 426), (865, 437), (965, 441), (1051, 446), (1108, 470), (1135, 505), (1149, 561)], box=2.5, inset=.003, flare=.0012, pad=.0016,
     tongue=None, laces=[], eyelet=(272, 545), lace=(92, 90, 96), lacew=(.003, .001), lining=(84, 81, 88), sole=(34, 34, 35), tong=(90, 88, 94), label=None, insole=(255, 70, 615, 640), relief=.012)
+SV = (1836, 970, 100, 50)  # reflective silver
 ST, ME = (1624, 816, 320, 208), (1952, 816, 90, 208)  # strap leather and bare metal
 
 
@@ -239,13 +243,21 @@ class Shoe:
                 g = np.clip((f - .72) / .28, 0, 1)
                 w0, w1 = a_ - .006, b_ + .006
                 mid, hw = (w0 + w1) / 2, (w1 - w0) / 2
-                hw = min(hw, .026) * (1 - .12 * g) * (1 - .35 * max(0, g - .85) / .15)
+                hw = min(hw, .026) * (1 - .12 * g) * (1 - .35 * max(0, g - .85) / .15) if not c.get('wide') else min(hw + g * .004, c['wide'])
                 x = np.linspace(-1, 1, 13)
                 y = self.clampz(self.open, z) - .0025 + (1 - x ** 2) * (.0045 + .002 * f) + rise * g ** 1.3 - .004 * (abs(x) ** 3)
                 tg.append(np.c_[mid + x * hw, y, np.full(13, z) - g * .012 * 0 + (1 - x ** 2) * .003 * g])
             tg = np.array(tg)
             self.tongue_at = self.n
-            self.grid(tg, TO)
+            if c.get('wide'):  # cut by hand from one flat piece of leather: ragged at the top, and drawn lengthwise on the sheet
+                rng = np.random.default_rng(5)
+                d = tg[-1] - tg[-2]
+                tg[-1] += d / np.linalg.norm(d, axis=1, keepdims=True) * rng.uniform(-.0022, .0016, 13)[:, None]
+                L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(tg[:, 6], axis=0), axis=1))]
+                self.tl = L[-1]
+                self.grid(tg, TO, uv=np.meshgrid(np.linspace(0, 1, 13), L / L[-1])[::-1])
+            else:
+                self.grid(tg, TO)
             back = tg - [0, .0045, .0035]
             self.grid(np.concatenate([tg[-1:], back[:9:-1]]), LA, uv=np.meshgrid(np.linspace(.4, .6, 13), np.linspace(.1, .9, 1 + len(back[:9:-1]))))
             self.tongue_end = self.n
@@ -285,7 +297,79 @@ class Shoe:
                 self.grid(R, LA, uv=np.meshgrid(np.linspace(.85, .97, 9), np.linspace(.1, .9, 17)), flip=True)
         if self.id == 'clog':
             self.strap()
+        if self.id == 'nb':
+            self.bow(lat, med)
+            self.badges()
         self.V, self.UV, self.F = np.vstack(self.V), np.vstack(self.UV), np.vstack(self.F)
+
+    def cord(self, C, w, th, U=None):
+        """A flat braided cord along the points C."""
+        T = np.gradient(C, axis=0)
+        T /= np.linalg.norm(T, axis=1, keepdims=True)
+        S = np.cross(T, [0, 1, 0] if U is None else U)
+        S /= np.linalg.norm(S, axis=1, keepdims=True)
+        N = np.cross(S, T)
+        an = np.linspace(0, 2 * np.pi, 9)
+        taper = np.r_[.3, np.ones(len(C) - 2), .3][:, None, None]
+        self.grid(C[:, None] + (S[:, None] * (np.cos(an) * w)[None, :, None] + N[:, None] * (np.sin(an) * th)[None, :, None]) * taper, LA, uv=np.meshgrid(np.linspace(.85, .97, 9), np.linspace(.1, .9, len(C))), flip=True)
+
+    def bow(self, lat, med):
+        """The tied bow on the top lace, and the small silver clip on the lace below it."""
+        c = self.c
+        w, th = c['lacew']
+        z0 = Z0 + (c['laces'][0][0] + 12 - c['ty'][0]) * self.kt
+        x0 = (lat(z0) + med(z0)) / 2
+        y = lambda z: self.clampz(self.open, z)
+        from scipy.spatial import cKDTree
+        A = self.upper.reshape(-1, 3)
+        tr = cKDTree(A[:, [0, 2]])
+
+        def lay(p, gap):  # (across, along, height above the shoe), resting on whatever is beneath
+            q = CubicSpline(np.arange(len(p)), np.array(p, float))(np.linspace(0, len(p) - 1, 26))
+            x, z = x0 + q[:, 0], z0 + q[:, 1]
+            d, i = tr.query(np.c_[x, z], 4)
+            i = np.where(d < .006, i, i[:, :1])
+            under = np.where((x > lat(z)) & (x < med(z)), y(z) + .0035, A[i, 1].max(1))
+            under = gaussian_filter(np.minimum(under, y(z) + .004), 2, mode='nearest')
+            return np.c_[x, under + gap + q[:, 2], z]
+        for g in (-1, 1):
+            self.cord(lay([(0, 0, .004), (g * .013, -.005, .0075), (g * .027, -.001, .005), (g * .034, .008, .002), (g * .028, .013, .0015), (g * .014, .008, .003), (0, .001, .003)], .002), w * .85, th)
+            self.cord(lay([(0, .001, .003), (g * .008, .012, .0035), (g * .017, .026, .002), (g * .021, .041, .0015)], .002), w * .85, th)
+        k = np.linspace(-1, 1, 7)
+        self.cord(np.c_[x0 + k * .0012, y(z0) + .0075 + .004 * (1 - k ** 2), z0 + k * .0062], w * 1.05, th * 1.5)
+        z = Z0 + (c['laces'][2][0] + 15 - c['ty'][0]) * self.kt
+        x = (lat(z) + med(z)) / 2 + np.linspace(-1, 1, 5)[None] * .0052
+        zz = z + np.array([-1, -.94, .94, 1])[:, None] * .0058
+        up_ = np.array([0, .0016, .0016, 0])[:, None]
+        self.grid(np.stack(np.broadcast_arrays(x, y(zz) + .0066 + up_, zz), 2), SV, flip=True)
+
+    def badges(self):
+        """Raised badges: patches laid over the side of the shoe, with the photo's badge on them."""
+        c = self.c
+        from scipy.interpolate import LinearNDInterpolator
+        N = np.cross(np.gradient(self.upper, axis=1), np.gradient(self.upper, axis=0))
+        if (N[10, :, 0] * self.upper[10, :, 0]).sum() < 0:
+            N = -N
+        N = (N / (np.linalg.norm(N, axis=2, keepdims=True) + 1e-12)).reshape(-1, 3)
+        A = self.upper.reshape(-1, 3)
+        self.flips = []
+        for v, q, m, rect in c['decals']:
+            q = np.array(q, float)
+            a, b = np.meshgrid(np.r_[-m, np.linspace(0, 1, 8), 1 + m], np.r_[-m, np.linspace(0, 1, 7), 1 + m])
+            P = (q[0] * ((1 - a) * (1 - b))[..., None] + q[1] * (a * (1 - b))[..., None] + q[2] * (a * b)[..., None] + q[3] * ((1 - a) * b)[..., None])
+            sx, sy, g = (c['sx'], c['sy'], -1) if v == 0 else (c['inx'], c['iny'], 1)
+            k = LEN / abs(sx[1] - sx[0])
+            z, h = Z0 + (P[..., 0] - sx[0]) / (sx[1] - sx[0]) * LEN, (sy - P[..., 1]) * k
+            on = (A[:, 0] * g > .012) & (N[:, 0] * g > .1)
+            f = LinearNDInterpolator(A[on][:, [2, 1]], np.c_[A[on][:, 0], N[on]])
+            r = f(z, h)
+            assert not np.isnan(r).any(), 'badge hangs off the shoe'
+            edge = np.minimum(np.minimum(a + m, 1 + m - a), np.minimum(b + m, 1 + m - b)) > 1e-6
+            X = np.stack([r[..., 0], h, z], 2) + r[..., 1:] * np.where(edge, .0011, .0002)[..., None]
+            x, y, w, hh = rect
+            at = self.n
+            self.grid(X, rect, uv=((a + m) / (1 + 2 * m), (b + m) / (1 + 2 * m)), flip=True)
+            self.flips.append((at, self.n, (x + w / 2) / AW))
 
     def slab(self, C, W, U, th, rect, uv, flip=False):
         """A strap with thickness: centre line C, half width vectors W, up vectors U."""
@@ -488,7 +572,12 @@ class Shoe:
         yy, xx = np.mgrid[:hh, :w - int(w * .84)]
         braid = np.sin((xx + yy) * .9) * np.sin((xx - yy) * .9)
         L[:, int(w * .84):] = np.array(c['lace'], np.float32) * (1 + .16 * braid[..., None])
+        if self.id == 'nb':  # a wide flat braid: two rows of slanting strands
+            braid = np.sin(yy * 1.5 + abs(xx - (w * .07)) * 1.1)
+            L[:, int(w * .84):] = np.array(c['lace'], np.float32) * (1 + .13 * braid[..., None])
         h[y:y + hh, x + int(w * .84):x + w] = braid * .25
+        if self.id == 'nb':
+            self.nb_sheet(rgb, h, views)
         if self.id == 'gat':
             h[:] += self.gat_h
         if self.id == 'clog':
@@ -534,29 +623,107 @@ class Shoe:
     def nb_views(self):
         self.back = clean(ref(self.c['back']))
         a, b = clean(ref(self.c['side'][0])), clean(ref(self.c['side'][1]))
+        self.photos = [a * .84, b * .84]
+        a[414:447, 164:248] = tile(a[424:440, 152:162], 33, 84) * .6 + a[424:440, 152:162].mean((0, 1)) * .4  # the model name goes on its own badge
         mesh = even(a[480:520, 720:800])
         rng = np.random.default_rng(3)
         W, H = 860, 840
-        su = np.array([163, 162, 159], np.float32) * (1 + gaussian_filter(rng.normal(size=(H, W)), 1.1) * .3 + gaussian_filter(rng.normal(size=(H, W)), 3) * .3)[..., None]
+        su = np.array([163, 162, 159], np.float32) * (1 + gaussian_filter(rng.normal(size=(H, W)), 1) * .24 + gaussian_filter(rng.normal(size=(H, W)), 3) * .2)[..., None]
         hx = np.sin(np.arange(W) * 1.5)[None] * np.sin(np.arange(H) * 1.5)[:, None]
-        me = tile(mesh, H, W) * .5 + mesh.mean((0, 1)) * .5 + hx[..., None] * 9
+        me = mesh.mean((0, 1)).mean() * np.array([.985, 1., 1.02]) + hx[..., None] * 13
         rough = lambda p, n=6, a=2.6: [(x + rng.normal() * a, y + rng.normal() * a) for i in range(len(p) - 1) for x, y in np.linspace(p[i], p[i + 1], n, endpoint=False)]
 
         def mask(p):
             im = Image.new('L', (W, H))
             ImageDraw.Draw(im).polygon(rough(p), fill=255)
             return np.asarray(im, np.float32)[..., None] / 255
-        t = su * 1.
-        win = mask([(352, 560), (505, 560), (520, 620), (505, 690), (470, 735), (428, 748), (386, 735), (350, 690), (338, 620), (352, 560)])
-        edge_ = lambda m: gaussian_filter(m[..., 0], 2.2)[..., None]
-        t = t * (1 - win) + me * win
-        t *= 1 - .35 * np.clip(edge_(win) * (1 - edge_(win)) * 4, 0, 1)
-        for g in (-1, 1):
-            m = mask([(428 + g * x, y) for x, y in ((40, 250), (102, 250), (112, 420), (108, 560), (84, 640), (52, 648), (40, 600), (40, 250))])
-            t = t * (1 - m) + su * 1.03 * m
-            t *= 1 - .3 * np.clip(edge_(m) * (1 - edge_(m)) * 4, 0, 1)
-        self.back = self.back * .82
-        return [a * .82, b * .82, t * .82]
+        x_, y_ = np.meshgrid(np.arange(W), np.arange(H))
+        d = abs(x_ - 428.)
+        noise = lambda n, k: gaussian_filter(rng.normal(size=(H, W)), n) * n * k
+        frayed = noise(1.6, 3.4) + noise(6, 9)
+        smooth = np.array([182, 183, 185], np.float32) * (1 + gaussian_filter(rng.normal(size=(H, W)), 1.4) * .06)[..., None]
+        t = me * 1.
+
+        def lay(t, dist, col, raw=1, stitch=None):
+            """Put a layer on top: dist is how far inside its edge a point is, in pixels."""
+            e = dist + frayed * raw
+            m = np.clip(e / 1.6 + .5, 0, 1)[..., None]
+            shadow = np.clip(1 + e / 6, 0, 1) * (e < 0)
+            t = t * (1 - .5 * shadow)[..., None]
+            c_ = col * (1 + .1 * raw * np.exp(-((e - 2) / 2.2) ** 2))[..., None]
+            if stitch:
+                c_ = c_ * (1 - .42 * np.exp(-((e - stitch) / .9) ** 2) * ((y_ + x_ // 2) % 8 < 5))[..., None]
+            return t * (1 - m) + c_ * m
+        # two smooth strips run from the lacing out to the toe, with mesh between and beside them
+        inner = np.interp(y_, [600, 650, 700, 760], [72, 85, 92, 104])
+        outer = np.interp(y_, [600, 650, 700, 760], [118, 117, 126, 150])
+        t = lay(t, np.minimum(np.minimum(d - inner, outer - d), y_ - 585.), smooth, 0, 5)
+        # hairy suede round the toe
+        rim = np.interp(d, [0, 40, 80, 110, 140], [762, 754, 722, 672, 610])
+        t = lay(t, (y_ - rim) * .8, su * 1.02, 1, None)
+        t = t * (1 - .3 * np.exp(-((y_ - rim - 17) / 1.2) ** 2) * ((x_ + y_) % 9 < 6))[..., None]
+        # reflective tag under the end of the lacing
+        tag = np.minimum(np.minimum(23 - d + (y_ < 622) * 3, (636 - y_) - d * .35), y_ - 560.)
+        t = lay(t, tag, np.array([176, 183, 190], np.float32) * np.ones((H, W, 1)), 0)
+        # suede along the laces, ending in a torn edge
+        t = lay(t, np.minimum(np.where(y_ > 588, d - 19 - (y_ - 588) * .35, 99.), np.interp(d, [0, 30, 60, 100, 140], [612, 624, 618, 600, 585]) - y_), su, 1)
+        cool = np.array([.975, .995, 1.02]) * .84
+        for im, jn in ((a, (self.c['sx'], self.c['sy'])), (b, (self.c['inx'], self.c['iny']))):  # everything above the sole a touch cooler
+            x = np.arange(im.shape[1])
+            f = Z0 + (x - jn[0][0]) / (jn[0][1] - jn[0][0]) * LEN
+            jy = jn[1] - self.clampz(self.joint, f) / (LEN / abs(jn[0][1] - jn[0][0]))
+            m = np.clip((jy[None] - 2 - np.arange(im.shape[0])[:, None]) / 3, 0, 1)[..., None]
+            im *= m * cool + (1 - m) * .86
+        self.back = self.back * .84
+        return [a, b, t * cool]
+
+    def nb_sheet(self, rgb, h, views):
+        """Tongue leather with its oval badge, the badges on the sides and the silver parts."""
+        x, y, w, hh = TO
+        mm = w / (self.tl * 1000)  # pixels per millimetre along the tongue
+        k = 4
+        col, hi = Image.new('RGB', (w * k, hh * k), self.c['tong']), Image.new('L', (w * k, hh * k), 128)
+        d, g = ImageDraw.Draw(col), ImageDraw.Draw(hi)
+        wide = hh / 57.
+        S = lambda p: [((w - u * mm) * k, (hh / 2 + v * wide) * k) for u, v in p]  # millimetres from the top edge and from the middle
+
+        def stitch(p):
+            q = np.array(S(p), float)
+            L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+            for t in np.arange(0, L[-1], 2.5 * mm * k):
+                e = [(np.interp(o, L, q[:, 0]), np.interp(o, L, q[:, 1])) for o in (t, t + 1.5 * mm * k)]
+                d.line(e, fill=(186, 192, 192), width=int(.62 * mm * k))
+                g.line(e, fill=175, width=int(.62 * mm * k))
+        from cloth import curve
+        for o in (0, 2.2):
+            stitch([(11 + o, -28), (11 + o, 28)])
+        stitch([tuple(v) for v in curve(*np.array([(17, -26), (27, -21), (37, -11), (40, 0), (37, 11), (27, 21), (17, 26)], float), n=14)])
+        an = np.linspace(0, 2 * np.pi, 60)
+        oval = lambda s_: S([(24 + 5.6 * s_ * np.cos(t), 11.5 * (1 + (s_ - 1) * .5) * np.sin(t)) for t in an])
+        stitch([(24 + 7.6 * np.cos(t), 13.6 * np.sin(t)) for t in an])
+        d.polygon(oval(1), fill=(96, 102, 101))
+        d.polygon(oval(.88), fill=(168, 175, 178))
+        g.polygon(oval(1), fill=90)
+        g.polygon(oval(.88), fill=150)
+        for q, e in ((-1.5, 7), (0, 8.5), (1.5, 7)):
+            d.line(S([(24 + q, -e), (24 + q, e)]), fill=(140, 147, 150), width=int(.5 * mm * k))
+        rng = np.random.default_rng(4)
+        t = np.asarray(col.resize((w, hh), Image.LANCZOS), np.float32) * (1 + gaussian_filter(rng.normal(size=(hh, w)), .9) * .045 + gaussian_filter(rng.normal(size=(hh, w)), 9) * .35)[..., None]
+        low = np.clip((np.arange(w) - (w - 54 * mm)) / 8, 0, 1)[None, :, None]  # under the laces the tongue is mesh
+        yy, xx = np.mgrid[:hh, :w]
+        t = t * low + np.array([112, 115, 118], np.float32) * (1 + .1 * np.sin(xx * 1.4) * np.sin(yy * 1.4))[..., None] * (1 - low)
+        rgb[y:y + hh, x:x + w] = t
+        h[y:y + hh, x:x + w] = (np.asarray(hi.resize((w, hh), Image.LANCZOS), np.float32) - 128) / 60
+        for v, q, m, (x, y, w, hh) in self.c['decals']:
+            q = np.array(q, float)
+            a, b = np.meshgrid(np.linspace(-m, 1 + m, w - 4), np.linspace(-m, 1 + m, hh - 4))
+            P = q[0] * ((1 - a) * (1 - b))[..., None] + q[1] * (a * (1 - b))[..., None] + q[2] * (a * b)[..., None] + q[3] * ((1 - a) * b)[..., None]
+            c_ = np.pad(sample(self.photos[v], P[..., 0], P[..., 1]), ((2, 2), (2, 2), (0, 0)), mode='edge')
+            rgb[y:y + hh, x:x + w] = c_
+            l = c_.mean(2)
+            h[y:y + hh, x:x + w] = (gaussian_filter(l, .8) - gaussian_filter(l, 7)).clip(-40, 40) * .02
+        x, y, w, hh = SV
+        rgb[y:y + hh, x:x + w] = (138, 144, 150)
 
     def penny_views(self):
         """Polished leather: keep seams, creases and stitches, and leave the shine in the photos to the real light."""
@@ -729,6 +896,9 @@ class Shoe:
         q = np.round((V - lo) / (hi - lo) * 65535).astype('<u2')
         blob = b''.join([q.tobytes(), np.round(self.UV * 65535).clip(0, 65535).astype('<u2').tobytes(), np.c_[np.round(N * 127), np.round(ao * 127)].astype('i1').tobytes(), F.astype('<u2').tobytes()])
         head = dict(n=len(V), t=len(F), lo=lo.round(5).tolist(), hi=hi.round(5).tolist(), size=1, rigid=True, tongue=[self.tongue_at, self.tongue_end, (TO[0] + TO[2] / 2) / AW])
+        if getattr(self, 'flips', None):
+            head['flips'] = self.flips
+            head['tongue'] = [0, 0, 0]
         (OUT / f'{self.id}.js').write_text(f'(window.WEAR = window.WEAR || {{}}).{self.id} = {{ ...{json.dumps(head)}, data: "{base64.b64encode(blob).decode()}" }};\n')
         Image.fromarray(self.rgb.astype(np.uint8)).save(OUT / f'{self.id}.webp', quality=88, method=4)
         g = self.h

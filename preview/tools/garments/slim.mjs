@@ -22,7 +22,7 @@ for (const file of process.argv.slice(2)) {
   const order = (() => { const f = F.slice(), [r] = E.reorderMesh(f, true, false), back = new Uint32Array(n); r.forEach((v, i) => { if (v !== 0xffffffff) back[v] = i; }); return f.map(v => back[v]); })(); // triangles in an order the graphics card can reuse, vertices where they were
   const used = new Uint8Array(n); for (const v of order) used[v] = 1; const at = new Uint32Array(n + 1); for (let i = 0; i < n; i++) at[i + 1] = at[i] + used[i];
   const keep = (a, k) => a.filter((_, i) => used[i / k | 0]), out = [keep(pos, 3), keep(uv, 2), keep(nao, 4), ...(skin ? skin.map(a => keep(a, 4)) : []), Uint16Array.from(order, v => at[v])];
-  const was = [n, head.t]; Object.assign(head, { n: at[n], t: order.length / 3, slim: 1 }); if (head.tongue) { head.tongue[0] = at[head.tongue[0]]; head.tongue[1] = at[head.tongue[1]]; }
+  const was = [n, head.t]; Object.assign(head, { n: at[n], t: order.length / 3, slim: 1 }); if (head.tongue) { head.tongue[0] = at[head.tongue[0]]; head.tongue[1] = at[head.tongue[1]]; } head.flips?.forEach(f => { f[0] = at[f[0]]; f[1] = at[f[1]]; });
   const blob = Buffer.concat(out.map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength)));
   writeFileSync(file, `(window.WEAR = window.WEAR || {}).${id} = { ...${JSON.stringify(head)}, data: "${blob.toString('base64')}" };\n`);
   console.log(id, lock.reduce((a, b) => a + b), 'locked,', was.join(' / '), '->', head.n, '/', head.t, `${(src.length / 1024).toFixed(0)} -> ${(blob.length * 4 / 3072).toFixed(0)} KB, moved ${(moved * 1000).toFixed(2)} mm`);

@@ -112,6 +112,7 @@ function garment(id) {
 function mirror(src, w) {
   const g = src.clone(), p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array, ix = g.index.array, c = w.tongue[2] * 65535;
   for (let i = 0; i < w.n; i++) { p[i * 3] *= -1; n[i * 4] *= -1; } for (let i = w.tongue[0]; i < w.tongue[1]; i++) if (uv[i * 2 + 1] < .21 * 65535 && uv[i * 2] < .25 * 65535) uv[i * 2] = 2 * c - uv[i * 2];
+  for (const [a, b, m] of w.flips || []) for (let i = a; i < b; i++) uv[i * 2] = 2 * m * 65535 - uv[i * 2]; // badges on the sides too
   for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.computeBoundingSphere(); return g;
 }
 function shoe(id, opts = {}) {
