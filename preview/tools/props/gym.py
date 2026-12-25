@@ -1,4 +1,4 @@
-"""Rack, bar, plates, collars, kettlebell and chalk. The rack stands behind the bar, so the bar has room to travel."""
+"""Rack, bar, plates, collars, kettlebell and shaker. The rack stands behind the bar, so the bar has room to travel."""
 import numpy as np
 from kit import *
 from textures import cell
@@ -134,25 +134,27 @@ for k in (-1, 1):  # colour bands low on the horns
     pts = np.array([H[i] - d * .26, H[i], H[i] + d * .26])
     bell.append(tube(pts, .0168, 20).of('#b3211a', .5, 0, .8))
 
-# a bucket of chalk
-bx, bz = -.98, -.42
-buck = [lathe([(0, .004), (.098, .004), (.1, 0), (.106, 0), (.109, .004), (.126, .235), (.1265, .238), (.1335, .238), (.135, .24), (.135, .247), (.1335, .249), (.127, .249), (.1235, .246), (.105, .02), (0, .02)], 44, angle=35).of('#26282b', .5, 0, .6)]
-for y in (.2, .215):
-    r = .109 + (.126 - .109) * (y - .004) / .231
-    buck.append(lathe([(r, y - .003), (r + .0035, y - .0012), (r + .0035, y + .0012), (r, y + .003)], 44, angle=60).of('#26282b', .5, 0, .6))
-rg = np.random.default_rng(3)
-def heap(u, v):
-    a, r = u * 2 * PI, v * .118
-    return (r * math.sin(a), .185 + .022 * (1 - v ** 2) + .006 * math.sin(a * 3 + v * 7) * v * (1 - v) * 4, r * math.cos(a))
-buck.append(grid(heap, 26, 7).face(0, 1, 0).of('#e9e8e4', .97, 0, 1.4))
-for i, (x, z, a, t, y) in enumerate(((-.04, .02, .3, .25, .222), (.045, -.012, 1.2, -.2, .22), (.0, .062, 2.1, .3, .212), (.012, .005, .75, .1, .254))):
-    buck.append(box(.062, .036, .05, .006, 2).rz(t).ry(a).move(x, y, z).of('#f1f0ec', .95, 0, 1.2))
-hd = [(.131 * math.cos(t), .236 - .075 * math.sin(t), .02 + .131 * math.sin(t)) for t in np.linspace(0, PI, 23)]
-buck.append(tube(hd, .0024, 8).of('#c2c4c6', .25, 1))
-buck.append(rod(.0075, .085, .002, 14, axis='x').move(0, .161, .151).of('#e6e4dd', .5))
-for k in (-1, 1):
-    buck.append(rod(.009, .012, .002, 14, axis='x').move(k * .131, .236, .02).of('#26282b', .5))
-add([p.ry(.5).move(bx, 0, bz) for p in buck])
+# a shaker, full: black screw lid with a flip cap over the spout, frosted cup, the drink seen through it
+K, LID = 1.18, '#151618'
+def cup(y):
+    return .0345 + .0105 * y / .168
+shake = [lathe([(0, .003), (.028, .003), (.0295, 0), (.0325, 0), (cup(.005), .005), (cup(.06), .06), (cup(.12), .12), (cup(.165), .165)], 48, angle=50).of('#c4c8cb', .42, 0, .5, 'frost'),
+         lathe([(0, .005), (.031, .005), (cup(.01) - .0022, .01), (cup(.06) - .0022, .06), (cup(.128) - .0022, .128), (cup(.128) - .004, .1292), (0, .1288)], 40, angle=50).of('#b08a68', .55),
+         lathe([(cup(.16), .16), (.0478, .16), (.049, .1615), (.049, .1845), (.0478, .1865), (.0462, .188), (.044, .192), (.036, .1985), (.022, .203), (0, .2045)], 48, angle=35).of(LID, .38, 0, .5)]
+for i in range(48):  # grip ribs round the rim
+    a = i / 48 * 2 * PI
+    shake.append(rod(.0011, .019, .0004, 6).move(.049 * math.cos(a), .173, .049 * math.sin(a)).of(LID, .38, 0, .5))
+shake.append(lathe([(.0148, .19), (.0132, .2), (.0126, .222), (.0118, .2235), (0, .2235)], 28, angle=40).move(.026, 0, 0).of(LID, .38, 0, .5))
+for k in (-1, 1):  # ears that hold the hinge
+    shake.append(slab(rounded(.017, .032, .006, 5), .0045, .0014, 2).rx(PI / 2).move(-.022, .206, k * .0125 + .00225).of(LID, .38, 0, .5))
+shake.append(rod(.0024, .029, .0006, 12, axis='z').move(-.022, .2165, 0).of('#8f9295', .35, .8))
+arm = smooth_path([(-.05, .238, 0), (-.038, .2275, 0), (-.024, .2175, 0), (-.008, .2195, 0), (.008, .2255, 0), (.026, .2272, 0), (.046, .2262, 0)], 30)
+shake.append(sweep(arm, rounded(.019, .0042, .0018, 3), size=np.c_[np.interp(np.linspace(0, 1, 31), [0, .12, .5, .72, 1], [.72, .85, .95, 1.4, .8]), np.ones(31)], up=(0, 0, 1)).of('#0f1011', .34, 0, .5))
+for i in range(6):  # measuring marks
+    y, w = .04 + i * .018, .3 if i % 2 else .46
+    ring = [((cup(y) + .0003) * math.sin(a), y, (cup(y) + .0003) * math.cos(a)) for a in np.linspace(-w / 2, w / 2, 7)]
+    shake.append(tube(np.array(ring), .0007, 6).of('#2a2c2e', .6))
+add([p.scale(K).ry(-.35).move(-.98, 0, -.42) for p in shake])
 
 NODES = {'rack': rack, 'cross': CROSS, 'bar': bar, 'collar': COL, 'bell': bell, **PL}
 AT = {'cross': (0, 2.2, -.98), 'bar': (0, 1.36, BZ), 'collar': (0, 9, 0), 'bell': (.92, .265, .2), **{k: (0, 12 + i, 0) for i, k in enumerate(PL)}}

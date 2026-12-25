@@ -58,7 +58,7 @@ function update({ isPaused, isBuffering, position, duration }) {
     dancing(true);
   } else if (isPaused) {
     const ended = on && total > 0 && (pos >= total - .5 || (pos < .5 && was >= total - 1.5));
-    dancing(false); if (ended) { song = null; pos = 0; }
+    dancing(false); if (ended) { const s = song; song = null; pos = 0; tell(); if (s) return Sp.onended?.(s); }
   } else dancing(false);
   tell();
 }
@@ -88,5 +88,5 @@ const pause = () => { calm(); want = null; if (ready) ctl.pause(); dancing(false
 function resume() { if (!song) return; if (!pos) return play(song); if (ready) ctl.resume(); }
 const beat = () => song ? (danced + (on ? now() - since : 0)) * song.bpm / 60 / (song.half ? 2 : 1) : 0;
 
-window.Sp = { load, search, recommend, mount, prep, play, stop, pause, resume, wake() { }, beat, secs: () => pos, blocked: false, onchange: null, get len() { return len || song?.sec || 0; }, get on() { return on; }, get wait() { return !!want; }, get song() { return song; } };
+window.Sp = { load, search, recommend, mount, prep, play, stop, pause, resume, wake() { }, beat, secs: () => pos, blocked: false, onchange: null, onended: null, get len() { return len || song?.sec || 0; }, get on() { return on; }, get wait() { return !!want; }, get song() { return song; } };
 }

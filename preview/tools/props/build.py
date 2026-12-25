@@ -70,7 +70,7 @@ def build(name):
         c, s = math.cos(a), math.sin(a)
         return P @ np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) + (0 if turn_only else np.array([x, y, z]))
     for node, parts in nodes.items():
-        P = np.concatenate([p.P for p in parts if p.mat not in ('net', 'glass')] or [np.zeros((0, 3, 3))])
+        P = np.concatenate([p.P for p in parts if p.mat not in ('net', 'glass', 'frost')] or [np.zeros((0, 3, 3))])
         if len(P):
             P = there(node, P)
             solid.append(BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), np.arange(len(P) * 3).reshape(-1, 3).tolist()))
