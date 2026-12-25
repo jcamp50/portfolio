@@ -109,7 +109,7 @@ const side = (u, v) => [[u, v], [1 - u, v]].map(([a, b]) => [a, b]);
 MAT.head = moulded([[[.19, 0], [.19, .3], [.165, .36], [.165, .62], [.19, .68], [.19, .84], [0, .84]], [[.81, 0], [.81, .3], [.835, .36], [.835, .62], [.81, .68], [.81, .84], [1, .84]], [[.19, .84], [.3, .93], [.5, .955], [.7, .93], [.81, .84]]], [...side(.215, .2), ...side(.215, .74), ...side(.12, .74), ...side(.12, .14)], .46);
 MAT.limb = moulded([[[.24, 0], [.24, 1]], [[.76, 0], [.76, 1]], [[0, .84], [.24, .84]], [[.76, .84], [1, .84]], [[0, .16], [1, .16]]], [...side(.28, .3), ...side(.28, .74), ...side(.16, .3), ...side(.16, .74)], .7);
 
-const bare = { legs: [], arms: [], torso: [], core: [], feet: [] }, shell = []; // what clothes cover, drawn only while it shows
+const bare = { legs: [], arms: [], torso: [], core: [], feet: [] }, HIP = .7, shell = []; // what clothes cover, drawn only while it shows
 /* Many small parts of one material become a single mesh, so the graphics card is asked once instead of a hundred times. */
 function fuse(list, place, bones) { // place(mesh) gives its matrix; bones(mesh), if given, the joint it rides on
   const by = new Map(), n3 = new T.Matrix3(), v = V(); for (const o of list) by.has(o.material) ? by.get(o.material).push(o) : by.set(o.material, [o]);
@@ -188,6 +188,8 @@ function still(g, keep = []) {
   root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); const parts = { base: [], legs: [], arms: [], torso: [], core: [], feet: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
   root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
   for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
+  // the hip end of each leg comes first in the drawing order, so shorts can leave it out: in a deep squat it would push through them
+  for (const o of bare.legs) { const g = o.geometry, y = g.attributes.position, from = [...(g.index?.array ?? Array(y.count).keys())], hip = [], rest = []; for (let i = 0; i < from.length; i += 3) (Math.min(y.getY(from[i]), y.getY(from[i + 1]), y.getY(from[i + 2])) > HIP ? hip : rest).push(from[i], from[i + 1], from[i + 2]); g.setIndex([...hip, ...rest]); o.userData.hip = hip.length; }
 }
 
 /* ---------- the face: one sheet of paper, red gaffer tape ---------- */
@@ -327,6 +329,7 @@ function wear(cat, id) {
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; if (id) build(cat, id).forEach(o => o.visible = true);
   const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), show = (k, v) => bare[k].forEach(o => o.visible = v);
   show('arms', !top || !!top.short); show('torso', !top || !!top.open); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes);
+  for (const o of bare.legs) o.geometry.setDrawRange(pants?.short ? o.userData.hip : 0, Infinity);
   if (cat === 'tops') Object.assign(girth, !top ? { x: .155, f: .115, b: .105 } : top.short ? { x: .19, f: .15, b: .135 } : { x: .2, f: .165, b: .15 }); // half my width, front and back
   if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, drape) : drape();
 }
