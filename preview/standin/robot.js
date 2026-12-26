@@ -109,7 +109,7 @@ const side = (u, v) => [[u, v], [1 - u, v]].map(([a, b]) => [a, b]);
 MAT.head = moulded([[[.19, 0], [.19, .3], [.165, .36], [.165, .62], [.19, .68], [.19, .84], [0, .84]], [[.81, 0], [.81, .3], [.835, .36], [.835, .62], [.81, .68], [.81, .84], [1, .84]], [[.19, .84], [.3, .93], [.5, .955], [.7, .93], [.81, .84]]], [...side(.215, .2), ...side(.215, .74), ...side(.12, .74), ...side(.12, .14)], .46);
 MAT.limb = moulded([[[.24, 0], [.24, 1]], [[.76, 0], [.76, 1]], [[0, .84], [.24, .84]], [[.76, .84], [1, .84]], [[0, .16], [1, .16]]], [...side(.28, .3), ...side(.28, .74), ...side(.16, .3), ...side(.16, .74)], .7);
 
-const bare = { legs: [], arms: [], torso: [], core: [], feet: [], ankles: [] }, HIP = .7, shell = []; // what clothes cover, drawn only while it shows
+const bare = { legs: [], arms: [], torso: [], upper: [], core: [], feet: [], ankles: [] }, HIP = .7, shell = []; // what clothes cover, drawn only while it shows
 /* Many small parts of one material become a single mesh, so the graphics card is asked once instead of a hundred times. */
 function fuse(list, place, bones) { // place(mesh) gives its matrix; bones(mesh), if given, the joint it rides on
   const by = new Map(), n3 = new T.Matrix3(), v = V(); for (const o of list) by.has(o.material) ? by.get(o.material).push(o) : by.set(o.material, [o]);
@@ -174,8 +174,8 @@ function still(g, keep = []) {
   put('hips', mesh(loft({ rings: [R(-.022, .1, .075, 0, 0, 2.6), R(-.018, .12, .091, 0, 0, 2.6), R(.012, .127, .094, 0, 0, 2.6), R(.045, .122, .087, 0, 0, 2.6), R(.062, .105, .074, 0, 0, 2.5), R(.066, .07, .055)], rows: 40, seg: 72 }), MAT.limb), 'core');
   for (const [s, k] of [['L', 1], ['R', -1]]) {
     put('chest', at(cyl(.034, .07, MAT.dark, 'x'), .15 * k, .205, 0), 'torso');
-    put('ua' + s, mesh(new T.SphereGeometry(.047, 32, 24), MAT.shell), 'torso'); put('ua' + s, at(cyl(.022, .008, MAT.metal, 'x'), .046 * k, 0, 0), 'torso');
-    put('ua' + s, mesh(loft({ rings: [R(-.238, .02), R(-.234, .031, .03, 0, 0, 2.5), R(-.15, .037, .037, 0, .002, 2.5), R(-.06, .038, .039, 0, 0, 2.5), R(-.03, .028)] }), MAT.limb), 'torso');
+    put('ua' + s, mesh(new T.SphereGeometry(.047, 32, 24), MAT.shell), 'upper'); put('ua' + s, at(cyl(.022, .008, MAT.metal, 'x'), .046 * k, 0, 0), 'upper');
+    put('ua' + s, mesh(loft({ rings: [R(-.238, .02), R(-.234, .031, .03, 0, 0, 2.5), R(-.15, .037, .037, 0, .002, 2.5), R(-.06, .038, .039, 0, 0, 2.5), R(-.03, .028)] }), MAT.limb), 'upper');
     // foot: ankle joint, moulded top, hinged toe, rubber sole flat on the floor
     const along = (rings, m, o = {}) => { const g = mesh(loft({ rings, rows: 36, seg: 48, full: true, ...o }), m); g.geometry.rotateX(Math.PI / 2); return g; }; // rings run heel to toe; their last offset is down
     const foot = [cyl(.03, .07, MAT.dark, 'x'), cyl(.02, .082, MAT.metal, 'x'),
@@ -188,7 +188,7 @@ function still(g, keep = []) {
   }
   // fuse the lot, each part riding on its own joint
   for (const s of 'LR') for (let i = 1; i <= BENDS; i++) bone('bend' + s + i, 'chest', ...B['ua' + s].position); // between chest and arm, see shrug()
-  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); window.WEAR.bend({ L: [B.uaL.i, B.faL.i, B.bendL1.i], R: [B.uaR.i, B.faR.i, B.bendR1.i] }); const parts = { base: [], legs: [], arms: [], torso: [], core: [], feet: [], ankles: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
+  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); window.WEAR.bend({ L: [B.uaL.i, B.faL.i, B.bendL1.i], R: [B.uaR.i, B.faR.i, B.bendR1.i] }); const parts = { base: [], legs: [], arms: [], torso: [], upper: [], core: [], feet: [], ankles: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
   root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
   for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
   // the hip end of each leg comes first in the drawing order, so shorts can leave it out: in a deep squat it would push through them
@@ -280,7 +280,7 @@ const ITEMS = {
     { id: 'hoodie', name: 'Zip hoodie', collar: true, wear: 'hoodie', make: w => fabric({ map: w + '.webp', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#77777d', hold: '#1a1a1c', wear: w, top: true }) },
     { id: 'crop', name: 'Cropped hoodie', crop: true, collar: true, wear: 'crop', make: w => fabric({ map: w + '.webp', hold: '#a03a36', seams: w + '_n.webp', kind: 'fleece', repeat: .03, depth: .35, rough: .95, sheen: .35, tint: '#e0a090', wear: w, top: true }) },
     { id: 'moto', name: 'Leather jacket', crop: true, collar: true, wear: 'moto', make: w => fabric({ map: w + '.webp', hold: '#3a2a1e', seams: w + '_n.webp', kind: 'leather', repeat: .05, depth: .5, rough: .37, sheen: 0, spec: .9, wear: w, top: true }) },
-    { id: 'shirt', name: 'Oxford shirt', short: true, open: true, collar: true, wear: 'shirt', tuck: 'shirttuck', make: w => fabric({ map: w + '.webp', hold: '#f8f8f7', seams: w + '_n.webp', kind: 'oxford', repeat: .02, depth: .55, thread: .22, mix: 'slub', mixed: .3, rough: .88, sheen: .15, wear: w, top: true }) },
+    { id: 'shirt', name: 'Oxford shirt', short: true, sleeves: true, open: true, collar: true, wear: 'shirt', tuck: 'shirttuck', make: w => fabric({ map: w + '.webp', hold: '#f8f8f7', seams: w + '_n.webp', kind: 'oxford', repeat: .02, depth: .55, thread: .22, mix: 'slub', mixed: .3, rough: .88, sheen: .15, wear: w, top: true }) },
     { id: 'bayern', name: 'Football jersey', short: true, wear: 'bayern', make: w => fabric({ map: w + '.webp', hold: '#c40e20', seams: w + '_n.webp', kind: 'pique', repeat: .026, depth: .5, thread: .42, print: .85, rough: .52, sheen: .3, tint: '#ff9a9a', spec: .55, wear: w, top: true }) },
     { id: 'tank', name: 'Basketball jersey', short: true, open: true, wear: 'tank', make: w => fabric({ map: w + '.webp', hold: '#0c7644', seams: w + '_n.webp', kind: 'slots', repeat: .044, depth: .7, thread: .75, print: .95, rough: .58, sheen: .25, tint: '#9adfb8', spec: .5, wear: w, top: true }) },
     { id: 'run', name: 'Training T', short: true, wear: 'run', make: w => fabric({ map: w + '.webp', hold: '#9e9fa3', seams: w + '_n.webp', kind: 'knit', repeat: .016, depth: .3, thread: .2, mix: 'heather', mixed: .55, mixRep: .1, rough: .72, sheen: .3, spec: .4, wear: w, top: true }) }
@@ -354,7 +354,7 @@ function wear(cat, id) {
   // id null takes it off
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; if (id) build(cat, id).forEach(o => o.visible = true);
   const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), show = (k, v) => bare[k].forEach(o => o.visible = v);
-  show('arms', !top || !!top.short); show('torso', !top || !!top.open); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes); show('ankles', !!worn.shoes);
+  show('arms', !top || !!top.short); show('torso', !top || !!top.open); show('upper', !top || !!top.open && !top.sleeves); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes); show('ankles', !!worn.shoes);
   for (const o of bare.legs) o.geometry.setDrawRange(pants?.short ? o.userData.hip : 0, Infinity);
   if (top?.tuck) build('tops', top.id)[0].geometry = garment(pants ? top.tuck : top.wear); // half tucked, when there is a waistband to tuck it into
   if (cat === 'tops') Object.assign(girth, !top ? { x: .155, f: .115, b: .105 } : top.short ? { x: .19, f: .15, b: .135 } : { x: .2, f: .165, b: .15 }); // half my width, front and back
