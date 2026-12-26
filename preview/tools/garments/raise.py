@@ -71,10 +71,10 @@ def sim(id, shape):
     Garment.constraints(G)
     m = poses()[1][-1]
     hold = np.isin(G.piece, [i for i, n in enumerate(names) if n.startswith('hood')])
-    for k, line in json.loads(str(d['sides'])).items():  # the neckline stays where it is
+    for k, line in json.loads(str(d['sides'])).items():  # the neckline stays where it is, and what lies under a collar
         q, side = k.split('.')
         if q in ('front', 'back') and side.startswith('neck'):
-            hold |= (G.piece == names.index(q)) & (cKDTree(line).query(G.uv)[0] < 1e-4)
+            hold |= (G.piece == names.index(q)) & (cKDTree(line).query(G.uv)[0] < (.03 if id.startswith('shirt') else 1e-4))
     hold |= np.isin(G.piece, [i for i, n in enumerate(names) if n in ('ribfront', 'ribback')]) & (G.X[G.map][:, 1] > 1.3)
     if id == 'shirttuck':
         from shirt import BACK, CH, TUCK
