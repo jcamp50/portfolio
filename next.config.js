@@ -1,19 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  images: {
-    dangerouslyAllowSVG: true,
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'ghchart.rshah.org',
-        port: '',
-        pathname: '/jcamp50/**',
-      },
-    ],
-  },
-  compress: true,
   poweredByHeader: false,
-  generateEtags: false,
+  // The site is plain files in public/. Next serves them, the two APIs in app/api and the 404 page.
+  rewrites: async () => ({ beforeFiles: [{ source: '/', destination: '/index.html' }] }),
+  // Links to the old site's resume land on the new site. Temporary, so no browser remembers it for good.
+  redirects: async () => [{ source: '/:file(Jordan_Campbell_Resume.*\\.pdf)', destination: '/', permanent: false }],
 };
 
 module.exports = nextConfig;

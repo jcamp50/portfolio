@@ -1,6 +1,0 @@
-import {createRequire} from 'module';import fs from 'fs';import http from 'http';const {chromium}=createRequire('/usr/lib/node_modules/')('playwright');
-const root='/home/user/portfolio/preview/standin/';
-const s=http.createServer((q,r)=>{const u=q.url.split('?')[0];if(u==='/x'){r.writeHead(200,{'content-type':'text/html'});return r.end('<canvas id=c></canvas><script src=three.min.js></script><script src=face.js></script><script src=robot.js></script><script src=stage.js></script>')}try{r.writeHead(200,{'content-type':'text/javascript'});r.end(fs.readFileSync(root+u))}catch{r.end()}}).listen(4455);
-const b=await chromium.launch();const p=await b.newPage();p.on('pageerror',e=>console.log(e.message));await p.goto('http://localhost:4455/x');
-const d=await p.evaluate(()=>{const o=[];Rb.scene=new THREE.Scene();Rb.scene.add(Rb.root);for(let i=0;i<=12;i++){const t=i/12,z=1.05*(1-t)+.24*t;for(let k=0;k<30;k++)Rb.pose({Lx:.03,Rx:.03,Lz:z,Rz:z,Le:.22*t+.02,Re:.22*t+.02,cx:0,wx:0,nx:0},1);const m={};for(const n in Rb.B)m[n]=[...Rb.B[n].matrixWorld.elements];o.push(m)}return {frames:o,bones:Object.keys(Rb.B)}});
-fs.writeFileSync('/tmp/g/pose.json',JSON.stringify(d));console.log(d.bones.join(),d.frames[12].uaL.slice(12),d.frames[12].faL.slice(12),d.frames[12].haL.slice(12),d.frames[12].shL.slice(12),d.frames[12].ftL.slice(12));await b.close();s.close();
