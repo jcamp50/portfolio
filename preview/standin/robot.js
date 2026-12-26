@@ -196,21 +196,22 @@ function still(g, keep = []) {
 }
 
 /* ---------- the face: one sheet of paper, red gaffer tape ---------- */
-const PW = .172, PH = .216, face = new T.Group(); B.head.add(face); face.position.set(0, .108, .103); face.rotation.z = -.035;
+const PW = .172, PH = .216, face = new T.Group(); B.head.add(face);
+const spot = s => Float32Array.from(new Int16Array(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer), v => v / 1e5); // paper.js: worked out so the photo curls without stretching
 B.head.scale.setScalar(1.1);
-const paperGeo = new T.PlaneGeometry(PW, PH, 22, 26), base = paperGeo.attributes.position.array.slice();
+const paperGeo = new T.PlaneGeometry(PW, PH, 22, 26), base = paperGeo.attributes.position.array.slice(), freeSheet = spot(PAPER.photo), hatSheet = spot(PAPER.hat);
 const crease = canvas(256, 320, (g, w, h) => { g.fillStyle = '#888'; g.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { let x = Math.random() * w, y = Math.random() * h; g.strokeStyle = Math.random() > .5 ? '#a4a4a4' : '#707070'; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - .5) * 120, y + (Math.random() - .5) * 120); g.stroke(); } g.strokeStyle = '#4c4c4c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2 + 2); g.stroke(); speck(g, w, h, 4000, .12); });
 const faceCanvas = canvas(700, 880, (g, w, h) => { g.fillStyle = '#f4f3ef'; g.fillRect(0, 0, w, h); }), faceTex = tex(faceCanvas);
 const paperMat = new T.MeshStandardMaterial({ map: faceTex, roughness: .82, bumpMap: tex(crease, false), bumpScale: 1.2, envMapIntensity: .8, emissive: '#fff', emissiveMap: faceTex, emissiveIntensity: .13 }), backMat = new T.MeshStandardMaterial({ color: '#e9e7e1', roughness: .9, side: T.BackSide });
 const paper = mesh(paperGeo, paperMat), paperB = mesh(paperGeo, backMat); paperB.castShadow = false; face.add(paper, paperB);
 const img = new Image(); img.onload = () => { const g = faceCanvas.getContext('2d'); g.drawImage(img, 34, 34, 632, 790); g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(0, 438, 700, 2); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, 440, 700, 3); faceTex.needsUpdate = true; }; img.src = window.FACE;
 let tuck = 0;
-const bend = (x, y, lift) => { const e = Math.abs(x) / (PW / 2), low = clamp((-y / PH + .12) / .62); return -x * x * 3.1 - Math.max(0, y - .05) ** 2 * 3 + low * low * (.007 + lift + .006 * e) - tuck * smooth(.035, .07, y) * (.016 + x * x * 7) + (noise(x * 40, y * 40, 3) - .5) * .003; };
 const tapeMat = new T.MeshStandardMaterial({ color: '#cf1d16', roughness: .5, bumpMap: tex(WEAVE.mesh, false, [8, 3]), bumpScale: .5 });
-function tape(x, y, w, h, rot) { const g = new T.PlaneGeometry(w, h, 14, 4), p = g.attributes.position, c = Math.cos(rot), s = Math.sin(rot); for (let i = 0; i < p.count; i++) { let u = p.getX(i), v = p.getY(i); if (Math.abs(u) > w / 2 - .0001) u += (noise(v * 900, w * 50, x * 90) - .5) * .004; const X = x + u * c - v * s, Y = y + u * s + v * c; p.setXYZ(i, X, Y, bend(clamp(X, -.093, .093), Math.min(Y, .118), 0) + .0036 - Math.max(0, Math.abs(X) - .083) * .8); } g.computeVertexNormals(); const m = mesh(g, tapeMat); m.material.side = T.DoubleSide; face.add(m); return m; }
-const topTape = [tape(-.073, .098, .066, .023, .72), tape(.074, .099, .062, .023, -.66)]; tape(-.084, -.03, .046, .022, .06); tape(.085, -.022, .05, .022, -.1);
+const tapes = PAPER.tapes.map(s => { const g = new T.PlaneGeometry(1, 1, 24, 4); g.setAttribute('position', new T.BufferAttribute(spot(s), 3)); g.computeVertexNormals(); const m = mesh(g, tapeMat); m.material.side = T.DoubleSide; face.add(m); return m; });
+const topTape = tapes.slice(0, 2);
 let lift = 0, liftV = 0;
-function flutter(push, dt) { liftV += (-lift * 160 - liftV * 9 + push) * dt; lift = clamp(lift + liftV * dt, -.004, .05); const p = paperGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, bend(base[i * 3], base[i * 3 + 1], lift)); p.needsUpdate = true; paperGeo.computeVertexNormals(); }
+// only the loose bottom edge, below the tape, lifts when I move
+function flutter(push, dt) { liftV += (-lift * 160 - liftV * 9 + push) * dt; lift = clamp(lift + liftV * dt, -.004, .05); const p = paperGeo.attributes.position, s = tuck ? hatSheet : freeSheet; for (let i = 0; i < p.count; i++) { const k = i * 3, low = clamp((-base[k + 1] - .045) / .063), out = low * low * Math.max(lift, 0) / Math.hypot(s[k], s[k + 2]); p.setXYZ(i, s[k] * (1 + out), s[k + 1], s[k + 2] * (1 + out)); } p.needsUpdate = true; paperGeo.computeVertexNormals(); }
 flutter(0, .001);
 
 /* ---------- wardrobe ---------- */
