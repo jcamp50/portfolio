@@ -92,7 +92,7 @@ for (const [s, k] of [['L', 1], ['R', -1]]) {
   bone('th' + s, 'hips', .098 * k, -.03, 0); bone('sh' + s, 'th' + s, 0, -L.th, 0); bone('ft' + s, 'sh' + s, 0, -L.sh, 0);
 }
 root.updateMatrixWorld(true);
-let skel; // made once the fingers exist
+let skel; const BENDS = 5; // made once the fingers exist
 const skinned = (g, m) => { const s = new T.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(skel, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; return s; };
 
 /* ---------- the machine itself ---------- */
@@ -187,7 +187,8 @@ function still(g, keep = []) {
     for (const o of [cyl(.0275, .052, MAT.dark, 'x'), cyl(.018, .059, MAT.metal, 'x'), along([R(-.06, .004, .004, 0, .034), R(-.055, .018, .019, 0, .033, 2.4), R(-.032, .0255, .034, 0, .022, 2.4), R(.01, .028, .037, 0, .02, 2.5), R(.045, .029, .03, 0, .028, 2.5), R(.08, .028, .018, 0, .04, 2.5), R(.086, .004, .004, 0, .042)], MAT.shell)]) { o.rotation.y = .09 * k; put('ft' + s, o, 'ankles'); }
   }
   // fuse the lot, each part riding on its own joint
-  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); const parts = { base: [], legs: [], arms: [], torso: [], core: [], feet: [], ankles: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
+  for (const s of 'LR') for (let i = 1; i <= BENDS; i++) bone('bend' + s + i, 'chest', ...B['ua' + s].position); // between chest and arm, see shrug()
+  root.updateMatrixWorld(true); skel = new T.Skeleton(list); window.WEAR.legs.arms.value.set(B.uaL.i, B.haL.i, B.uaR.i, B.haR.i); window.WEAR.bend({ L: [B.uaL.i, B.faL.i, B.bendL1.i], R: [B.uaR.i, B.faR.i, B.bendR1.i] }); const parts = { base: [], legs: [], arms: [], torso: [], core: [], feet: [], ankles: [] }, kind = new Map(Object.keys(bare).flatMap(k => bare[k].map(o => [o, k]))), joint = o => { while (!o.isBone) o = o.parent; return o; };
   root.traverse(o => { if (o.isMesh) parts[kind.get(o) || 'base'].push(o); });
   for (const k in parts) { const made = fuse(parts[k], o => o.matrixWorld, o => joint(o).i); for (const o of made) o.renderOrder = -1; if (bare[k]) bare[k] = made; shell.push(...made); } for (const k in parts) for (const o of parts[k]) o.removeFromParent();
   // the hip end of each leg comes first in the drawing order, so shorts can leave it out: in a deep squat it would push through them
@@ -270,7 +271,7 @@ function pods() {
   return g;
 }
 
-const gear = window.Gear({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, after, front: () => front(), collar: () => ITEMS.tops.find(i => i.id === worn.tops)?.collar, skin: (x, y, z) => skin(x, y, z), get armBones() { return ['uaL', 'faL', 'haL', 'uaR', 'faR', 'haR'].map(b => B[b].i); } });
+const gear = window.Gear({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, after, front: () => front(), collar: () => ITEMS.tops.find(i => i.id === worn.tops)?.collar, skin: (x, y, z) => skin(x, y, z), onArm: b => window.WEAR.onArm(b) });
 const ITEMS = {
   tops: [
     { id: 'tee', name: 'Crew neck T', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
@@ -321,12 +322,30 @@ function skin(x, y, side) { // depth of the current top at a point, front or bac
   for (let i = 0; i < p.count; i++) { const Z = p.getZ(i); if (Z * side < 0) continue; const d = (p.getX(i) - x) ** 2 + (p.getY(i) - y) ** 2; if (d < best) { best = d; z = Z; } } return z; }
 function drape() { for (const id of worn.extras) cache['extras' + id]?.forEach(o => o.fit?.()); }
 // clothes were draped with the arms a little out, so they bind to that pose
-const drapeSkel = new T.Skeleton(list, list.map((b, i) => window.WEAR.pose[b.name] ? new T.Matrix4().fromArray(window.WEAR.pose[b.name]) : skel.boneInverses[i]));
+const draped = n => new T.Matrix4().fromArray(window.WEAR.pose[n]), drapeSkel = new T.Skeleton(list, list.map((b, i) => { if (window.WEAR.pose[b.name]) return draped(b.name); const s = /^bend(.)/.exec(b.name)?.[1]; if (!s) return skel.boneInverses[i]; const p = V().setFromMatrixPosition(draped((b.name.endsWith(BENDS) ? 'fa' : 'ua') + s).invert()); return new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z); }));
+/* A sleeve that hangs from two bones is pinched shut when the arm goes up. So the cloth round each shoulder rides on a few joints in between, each a step further round than the last,
+   and the sleeve itself follows where the arm points but not how it turns about itself: cloth slides round an arm, it does not wring. OUT, UP: how high the arms were for the other drapes, ROUND: how far to the front, see raise.py. */
+const OUT = 1.45, UP = 2.6, ROUND = 1.4, raised = window.WEAR.legs.raised.value, hung = Object.fromEntries(['L', 'R'].map(s => { const m = draped('ua' + s).extractRotation(draped('ua' + s)), q = new T.Quaternion().setFromRotationMatrix(m); return [s, { dir: V(0, -1, 0).applyQuaternion(q.clone().invert()), low: V(0, -1, 0).transformDirection(draped('fa' + s).invert()), k: s === 'L' ? 1 : -1 }]; }));
+const first = new T.Quaternion(), rest = new T.Quaternion(), none = new T.Quaternion(), to = V(), half = V(), was = V();
+function shrug() {
+  for (const s of 'LR') {
+    const h = hung[s], q = B['ua' + s].quaternion, low = B['fa' + s], on = i => B['bend' + s + i].quaternion; to.set(0, -1, 0).applyQuaternion(q); const a = to.angleTo(h.dir);
+    // which way round it went: 0 by the side, 1 by the front. Straight up can be reached from anywhere, so there it settles in between
+    const f = mix(.43, clamp(Math.atan2(to.z - h.dir.z * to.dot(h.dir), (to.x - h.dir.x * to.dot(h.dir)) * h.k) / ROUND), smooth(Math.PI, 2.7, a)), t = clamp(a / OUT), u = clamp((a - OUT) / (UP - OUT));
+    raised[s === 'L' ? 0 : 1].set(t * (1 - f) * (1 - u), t * f * (1 - u), (1 - f) * u, f * u);
+    half.set(Math.cos(f * ROUND) * h.k, 0, Math.sin(f * ROUND)).multiplyScalar(smooth(1.2, 2.8, a)).add(h.dir).add(to).normalize();
+    first.setFromUnitVectors(h.dir, half); rest.setFromUnitVectors(half, to);
+    on(1).copy(none).slerp(first, .5); on(2).copy(first); on(3).copy(none).slerp(rest, .5).multiply(first); on(4).copy(rest).multiply(first);
+    was.copy(h.low).applyQuaternion(on(4)); to.set(0, -1, 0).applyQuaternion(low.quaternion).applyQuaternion(q); on(5).setFromUnitVectors(was, to).multiply(on(4)); // below the elbow
+    B['bend' + s + 5].position.copy(low.position).applyQuaternion(q).add(B['ua' + s].position);
+  }
+}
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
 function build(cat, id) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear, key = cat + id; if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
   else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { o = [skinned(garment(w), made)]; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; if (it.tuck) o[0].userData.tuck = garment(it.tuck); Rb.scene.add(o[0]); }
+  else { const get = cat === 'tops' && id !== 'tank' ? window.WEAR.raise : garment; // a tank has no sleeves to drape again
+    o = [skinned(get(w), made)]; if (cat === 'tops') o[0].customDepthMaterial = window.WEAR.shadow; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; if (it.tuck) o[0].userData.tuck = get(it.tuck); Rb.scene.add(o[0]); }
   return cache[key] = o; }
 function wear(cat, id) {
   if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key]) { worn.extras.delete(h.id); cache['extras' + h.id]?.forEach(o => o.visible = false); } worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
@@ -380,7 +399,7 @@ function pose(p, dt, rate = 9) {
     const fwd = V(d * .12 + n[a + 'a'] * .4, 0, 1).applyQuaternion(root.quaternion); ik(B['th' + s], B['sh' + s], L.th, L.sh, foot, fwd, true);
     B['ft' + s].parent.getWorldQuaternion(q1).invert(); B['ft' + s].quaternion.copy(q1.multiply(root.getWorldQuaternion(q2)).multiply(q2.setFromEuler(e3.set(n[a + 'p'], n[a + 'a'], 0, 'YXZ'))));
   }
-  root.updateMatrixWorld(true); ['thL', 'thR'].forEach((b, k) => { window.WEAR.legs.on.value[k].copy(B[b].matrixWorld); window.WEAR.legs.off.value[k].copy(B[b].matrixWorld).invert(); }); for (const f of after) f();
+  shrug(); root.updateMatrixWorld(true); ['thL', 'thR'].forEach((b, k) => { window.WEAR.legs.on.value[k].copy(B[b].matrixWorld); window.WEAR.legs.off.value[k].copy(B[b].matrixWorld).invert(); }); for (const f of after) f();
   const hp = B.head.getWorldPosition(V()), v = hp.clone().sub(prevHead).divideScalar(Math.max(dt, .004)), acc = v.clone().sub(prevVel).divideScalar(Math.max(dt, .004)); prevHead = hp; prevVel = v; flutter(clamp(acc.length() * .1 + Math.abs(v.y) * .8, 0, 3), Math.min(dt, .03));
 }
 const palm = s => B['ha' + s].localToWorld((s === 'L' ? tipL : tipR).set(0, -.075, .012)).clone();

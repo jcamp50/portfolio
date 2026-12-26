@@ -1,5 +1,5 @@
 /* Things worn over the clothes that are built here rather than draped: santa hat, backpack, chain, shades and watch. */
-window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, skin, collar, after, armBones }) => {
+window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, skin, collar, after, onArm }) => {
 const T = THREE, PI = Math.PI;
 // a grid of points becomes a smooth surface; loop: the columns meet
 function sheet(rows, cols, at, { loop, flip, uv = (u, v) => [u, v] } = {}) {
@@ -79,7 +79,7 @@ function backpack() {
   const home = { p: V(), q: new T.Quaternion() };
   // sit on whatever top I have on
   g.fit = () => {
-    const m = front(), a = m.geometry.attributes, p = a.position; if (p.count < 9) return; const si = a.skinIndex, sw = a.skinWeight, arm = i => { let w = 0; for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k); if (armBones.includes(b)) w += sw.getComponent(i, k); } return w; }, near = (x, y, z, r, f, best) => { for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Q = p.getZ(i); if ((x === null || Math.abs(X - x) < r) && (y === null || Math.abs(Y - y) < r) && (z === null || Math.abs(Q - z) < .035) && arm(i) < .5) best = f(best, X, Y, Q); } return best; };
+    const m = front(), a = m.geometry.attributes, p = a.position; if (p.count < 9) return; const si = a.skinIndex, sw = a.skinWeight, arm = i => { let w = 0; for (let k = 0; k < 4; k++) { w += onArm(si.getComponent(i, k)) * sw.getComponent(i, k); } return w; }, near = (x, y, z, r, f, best) => { for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Q = p.getZ(i); if ((x === null || Math.abs(X - x) < r) && (y === null || Math.abs(Y - y) < r) && (z === null || Math.abs(Q - z) < .035) && arm(i) < .5) best = f(best, X, Y, Q); } return best; };
     let back = 0, n = 0; for (let y = 1.1; y < 1.37; y += .06) for (const x of [-.09, 0, .09]) { back += near(x, y, null, .025, (b, X, Y, Q) => Math.min(b, Q), 0); n++; } back = Math.min(-.1, back / n) - .004;
     const hood = near(0, 1.42, null, .05, (b, X, Y, Q) => Math.min(b, Q), 0) < back - .035; home.p.set(0, (hood ? 1.405 : 1.445) - 1.2, back); home.q.setFromEuler(new T.Euler(hood ? .1 : .035, 0, 0)); place();
     const on = v => v.applyQuaternion(home.q).add(home.p), F = (x, y) => near(x, y, null, .016, (b, X, Y, Q) => Math.max(b, Q), .06), pad = [], web = [];

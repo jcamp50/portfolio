@@ -66,6 +66,23 @@ function pic(file, srgb, hold = '#8080ff', late) {
 // Shirt hems lie over the thighs. In each thigh bone's own space the leg is a soft oval; cloth in front of it stays in front, cloth behind stays behind.
 const legs = { on: { value: [new T.Matrix4(), new T.Matrix4()] }, off: { value: [new T.Matrix4(), new T.Matrix4()] } };
 legs.arms = { value: new T.Vector4() }; // first and last bone of each arm
+legs.bends = { value: new T.Vector4(1e3, 1, 1, 1) }; // the first of the joints between chest and arm, on each side
+const STEPS = 3; let sides = null; const bend = by => { sides = by; legs.bends.value.set(by.L[2], by.R[2], 0, STEPS + 1); };
+const onArm = b => { const a = legs.arms.value, h = legs.bends.value; return b >= h.x ? Math.min(1, (b - (b >= h.y ? h.y : h.x) + 1) / h.w) : +((b >= a.x && b <= a.y) || (b >= a.z && b <= a.w)); }; // how much a bone counts as arm
+// Files know only chest and arm. What is shared between those two moves to the joints in between: three round the shoulder, then one for the sleeve above the elbow and one below.
+function spread(I, W) {
+  const out = [];
+  for (let i = 0; i < W.length; i += 4) for (const s of 'LR') {
+    const [ua, fa, first] = sides[s]; let arm = 0, low = 0, all = 0; for (let k = 0; k < 4; k++) { const b = I[i + k], w = W[i + k]; all += w; if (b === ua || b === fa) arm += w; if (b === fa) low += w; }
+    if (!arm) continue;
+    const t = arm / all * (STEPS + 1), n = Math.min(STEPS, Math.floor(t)), f = t - n; out.length = 0;
+    if (n) out.push([first + n - 1, 1 - f]); else for (let k = 0; k < 4; k++) if (W[i + k] && I[i + k] !== ua && I[i + k] !== fa) out.push([I[i + k], (1 - f) * W[i + k] / (all - arm)]);
+    if (n < STEPS) out.push([first + n, f]);
+    else out.push([first + STEPS, f * (1 - low / arm)], [first + STEPS + 1, f * low / arm]);
+    let left = 255; out.sort((a, b) => b[1] - a[1]); for (let k = 3; k >= 0; k--) { const o = out[k], w = !o ? 0 : k ? Math.round(o[1] * 255) : left; I[i + k] = o ? o[0] : 0; W[i + k] = w; left -= w; }
+    break;
+  }
+}
 const shape = { value: new T.Vector4(.115, .15, .115, .105) }; // outer and inner half width, front, back
 const LEG = { x: .014, grow: .05, len: .42 }, step = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 function lap(p, y) { // the same rule as LAP below, for one point on the front; y is its height on the pattern
@@ -73,10 +90,22 @@ function lap(p, y) { // the same rule as LAP below, for one point on the front; 
   for (let k = 0; k < 2; k++) { p.applyMatrix4(legs.off.value[k]); const h = -p.y / LEG.len, x = (p.x - (k ? -LEG.x : LEG.x)) * (k ? -1 : 1), u = x / (x > 0 ? shape.value.x : shape.value.y), d = u * u < 1 && h < 1.2 ? Math.max(0, (shape.value.z + LEG.grow * h) * Math.sqrt(1 - u * u) - .2 * (1 - step(-.35, -.05, h)) - p.z) * .8 * low : 0; p.z += d; p.y -= d * .7; p.applyMatrix4(legs.on.value[k]); }
   return p;
 }
+// Each top was also draped with the arms out to the side, to the front, and up from each of those (raise.py). As an arm goes there, its half of the cloth moves over to those shapes.
+const REACH = .26, RAISE = { head: `attribute vec4 up0, up1, up2, up3, upN0, upN1, upN2, upN3; uniform vec4 raised[ 2 ];
+#ifdef USE_SKINNING
+  vec4 lifted() { return mix( raised[ 1 ], raised[ 0 ], smoothstep( -.07, .07, position.x ) ) * step( .01, dot( upN0.xyz, upN0.xyz ) ); }
+#else
+  vec4 lifted() { return vec4( 0.0 ); } // on the rack
+#endif
+float rest( vec4 l ) { return 1.0 - l.x - l.y - l.z - l.w; }\n`, at: `\n{ vec4 l = lifted(); transformed += ( up0.xyz * l.x + up1.xyz * l.y + up2.xyz * l.z + up3.xyz * l.w ) * ${REACH}; }` };
+legs.raised = { value: [new T.Vector4(), new T.Vector4()] }; // left and right arm; how much of each shape
+const shadow = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); // so shadows match
+shadow.onBeforeCompile = s => { s.uniforms.raised = legs.raised; s.vertexShader = RAISE.head + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + RAISE.at); };
 const f1 = x => x.toFixed(4), LAP = `#include <skinning_vertex>
 #ifdef USE_SKINNING
   float low = 1.0 - smoothstep( 1.0, 1.16, position.y );
   vec4 onArm = step( armBones.x, skinIndex ) * step( skinIndex, armBones.yyyy ) + step( armBones.z, skinIndex ) * step( skinIndex, armBones.wwww );
+  onArm = mix( onArm, min( vec4( 1.0 ), ( skinIndex - mix( bends.xxxx, bends.yyyy, step( bends.y, skinIndex ) ) + 1.0 ) / bends.w ), step( bends.x, skinIndex ) );
   low *= 1.0 - smoothstep( .15, .6, dot( onArm, skinWeight ) ); // sleeves go with the arm, not with the leg
   if ( low > 0.0 ) for ( int k = 0; k < 2; k ++ ) {
     vec3 q = ( legOff[ k ] * vec4( transformed, 1.0 ) ).xyz; float s = k == 0 ? 1.0 : - 1.0, h = - q.y / ${f1(LEG.len)}, x = q.x * s - ${f1(LEG.x)}, u = x / ( x > 0.0 ? legShape.x : legShape.y );
@@ -94,7 +123,8 @@ function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repe
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float ao; varying float vShade;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvShade = ao;');
-    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.uniforms.armBones = legs.arms; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape, armBones;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP); }
+    if (top) { s.uniforms.legOn = legs.on; s.uniforms.legOff = legs.off; s.uniforms.legShape = shape; s.uniforms.armBones = legs.arms; s.uniforms.bends = legs.bends; s.vertexShader = 'uniform mat4 legOn[ 2 ], legOff[ 2 ]; uniform vec4 legShape, armBones; uniform vec4 bends;\n' + s.vertexShader.replace('#include <skinning_vertex>', LAP);
+      s.uniforms.raised = legs.raised; s.vertexShader = RAISE.head + s.vertexShader.replace('vShade = ao;', '{ vec4 l = lifted(); vShade = ao * rest( l ) + up0.w * l.x + up1.w * l.y + up2.w * l.z + up3.w * l.w; }' + RAISE.at).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ vec4 l = lifted(); objectNormal = normalize( objectNormal * rest( l ) + upN0.xyz * l.x + upN1.xyz * l.y + upN2.xyz * l.z + upN3.xyz * l.w ); }'); }
     s.fragmentShader = 'uniform sampler2D weaveMap, yarnMap; uniform float weaveRep, weaveDepth, inside, yarnRep; uniform vec3 yarnLook; varying float vShade;\n' + s.fragmentShader
       // threads catch the dye unevenly and shade each other; a print lies flat on top and hides them
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -105,7 +135,7 @@ function fabric({ color = '#fff', map, hold = '#777', seams, kind = 'knit', repe
       .replace('#include <normal_fragment_maps>', `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
         mapN.xy = mapN.xy * normalScale + ( threads.xy * 2.0 - 1.0 ) * weaveDepth * bare;
         normal = normalize( tbn * mapN );`)
-      .replace('#include <aomap_fragment>', `float shade = vShade * ( faceDirection > 0.0 ? 1.0 : inside );
+      .replace('#include <aomap_fragment>', `float shade = faceDirection > 0.0 ? vShade : max( vShade * inside, .4 ); // the inside shows in deep folds and must not look like a hole
         reflectedLight.indirectDiffuse *= shade; reflectedLight.indirectSpecular *= shade; reflectedLight.directDiffuse *= mix( 1.0, shade, .45 );`);
   };
   if (wear) whenReady(wear, () => { u.weaveRep.value = WEAR[wear].size / repeat; u.yarnRep.value = WEAR[wear].size / mixRep; }); else { u.weaveRep.value = (tile || 1) / repeat; u.yarnRep.value = (tile || 1) / mixRep; if (seams) m.normalMap.wrapS = m.normalMap.wrapT = T.RepeatWrapping; } // tile: metres covered by one repeat of the picture
@@ -122,15 +152,20 @@ function fill(g, w) {
   const p = take(Uint16Array, n * 3), P = new Float32Array(n * 3), uv = take(Uint16Array, n * 2), q = take(Int8Array, n * 4), A = new Float32Array(n);
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) P[i * 3 + k] = w.lo[k] + p[i * 3 + k] / 65535 * (w.hi[k] - w.lo[k]); A[i] = q[i * 4 + 3] / 127; }
   const set = (k, a, c, u) => g.setAttribute(k, new T.BufferAttribute(a, c, u)), nr = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) nr[i * 4 + k] = q[i * 4 + k];
-  set('position', P, 3); set('uv', uv, 2, true); set('normal', nr, 4, true); g.attributes.normal.itemSize = 4; set('ao', A, 1); if (!w.rigid) { set('skinIndex', take(Uint8Array, n * 4), 4); set('skinWeight', take(Uint8Array, n * 4), 4, true); }
+  set('position', P, 3); set('uv', uv, 2, true); set('normal', nr, 4, true); g.attributes.normal.itemSize = 4; set('ao', A, 1); if (!w.rigid) { const I = take(Uint8Array, n * 4).slice(), W = take(Uint8Array, n * 4).slice(); if (sides) spread(I, W); set('skinIndex', I, 4); set('skinWeight', W, 4, true); }
   g.setIndex(new T.BufferAttribute(take(Uint16Array, w.t * 3), 1)); g.computeBoundingSphere(); g.userData.ready = true;
 }
+function fillUp(g, w) {
+  const s = atob(w.data), b = new Uint8Array(s.length), n = w.n; for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); w.data = null;
+  for (let i = 0; i < 4; i++) { g.setAttribute('up' + i, new T.BufferAttribute(new Int16Array(b.buffer, i * n * 12, n * 4), 4, true)); g.setAttribute('upN' + i, new T.BufferAttribute(new Int8Array(b.buffer, i * n * 12 + n * 8, n * 4), 4, true)); }
+}
+const script = (id, f) => { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = f; after(() => document.head.append(s)); };
 // Returns a geometry straight away; it fills in when its file arrives.
 function garment(id) {
   if (geos[id]) return geos[id];
   const g = geos[id] = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3)); g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1);
   const go = () => { fill(g, WEAR[id]); (waiting[id] || []).forEach(f => f()); delete waiting[id]; };
-  if (WEAR[id]) go(); else { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = go; after(() => document.head.append(s)); }
+  WEAR[id] ? go() : script(id, go);
   return g;
 }
 // Shoes are made as a right foot; the left one is its mirror image, with the tongue label turned back to read properly.
@@ -150,5 +185,6 @@ function shoe(id, opts = {}) {
 const whenReady = (id, f) => garment(id).userData.ready ? f() : (waiting[id] = waiting[id] || []).push(f);
 // True once a piece has its real shape and pictures (anything that is not a loaded garment always has).
 const settled = o => !(o.material?.userData.pics) || o.geometry.userData.ready === true && (!o.userData.tuck || o.userData.tuck.userData.ready) && o.material.userData.pics.every(t => t.userData.ready);
-Object.assign(WEAR, { legs, lap, settled, garment, shoe, fabric, whenReady, weave });
+const raise = id => { const g = garment(id); if (!g.userData.raise) { g.userData.raise = 1; whenReady(id, () => script(id + '_up', () => { fillUp(g, WEAR[id + '_up']); g.userData.raise = 2; })); } return g; };
+Object.assign(WEAR, { legs, shadow, raise, bend, onArm, lap, settled, garment, shoe, fabric, whenReady, weave });
 }

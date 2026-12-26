@@ -259,6 +259,7 @@ def main(id, src, kind, **meta):
         off, size = np.array(L['off']), L['size']
         e = X[mp[(abs(uv[:, 1] - TUCK) < 1e-4) & ((piece == names.index('front')) & (uv[:, 0] > .017) | (piece == names.index('back')) & (uv[:, 0] > CH - BACK - .001))]]
         t = smooth(.11, .025, cKDTree(e).query(X)[0])[:, None]  # cloth held by the waistband goes where the hips go
+        t = t * (W[:, [idx[k] for k in ('uaL', 'uaR', 'faL', 'faR')]].sum(1) < .3)[:, None]  # but not the cuff next to it
         W = W * (1 - t) + t * (np.arange(W.shape[1]) == idx['hips'])
     st = (uv + off[piece]) / size
     # page vertices are pattern vertices: seams share position, normal and weights but not uv
