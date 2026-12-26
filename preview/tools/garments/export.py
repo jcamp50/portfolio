@@ -261,6 +261,14 @@ def main(id, src, kind, **meta):
         t = smooth(.11, .025, cKDTree(e).query(X)[0])[:, None]  # cloth held by the waistband goes where the hips go
         t = t * (W[:, [idx[k] for k in ('uaL', 'uaR', 'faL', 'faR')]].sum(1) < .3)[:, None]  # but not the cuff next to it
         W = W * (1 - t) + t * (np.arange(W.shape[1]) == idx['hips'])
+    if kind == 'top':  # a turned-in hem moves exactly like the cloth in front of it, or its edge would push through
+        inner = np.isin(piece, [i for i, n in enumerate(names) if n.startswith('fold')])
+        a, b = np.unique(mp[inner]), np.unique(mp[~inner])
+        a = np.setdiff1d(a, b)
+        arm = W[:, [idx[k] for k in ('uaL', 'uaR', 'faL', 'faR')]].sum(1, keepdims=True) * .06
+        q, i = cKDTree(np.c_[X, arm][b]).query(np.c_[X, arm][a], k=4)
+        g = 1 / (q + 1e-4) ** 2
+        W[a] = (W[b[i]] * (g / g.sum(1, keepdims=True))[..., None]).sum(1)
     st = (uv + off[piece]) / size
     # page vertices are pattern vertices: seams share position, normal and weights but not uv
     P, NN, AO, WW = X[mp], N[mp], ao[mp], W[mp]

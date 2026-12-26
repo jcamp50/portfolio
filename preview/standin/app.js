@@ -502,7 +502,7 @@ const POSES = [
   // down low, elbows on my knees
   () => ({ hy: -.46, hz: -.13, wx: .42, cx: .12, nx: -.42, ny: .12, nz: .06, flx: .2, frx: -.2, flz: .06, frz: -.02, fla: .5, fra: -.5, ikL: loc(.06, .54, .42), ikR: loc(-.06, .5, .42), poleL: dir(1, -.2, -.3), poleR: dir(-1, -.2, -.3), ikRate: 12, pron: .9, curl: .6 }),
   // a look at the shoes
-  () => ({ Lx: -.1, Lz: .2, Le: .5, ikR: loc(-.05, 1.5, -.1), poleR: dir(-1, .5, .1), ikRate: 12, wx: .1, cx: .1, nx: .5, ny: .22, hx: -.04, hrz: -.04, wz: .04, flx: .14, flz: .2, fla: .5, flp: -.3, fly: .03, frx: -.11, pron: .4, curl: .4 }),
+  () => ({ Lx: -.1, Lz: .2, Le: .5, ikR: loc(-.1, 1.56, -.02), poleR: dir(-1, .2, .3), ikRate: 12, wx: .1, cx: .1, nx: .5, ny: .22, hx: -.04, hrz: -.04, wz: .04, flx: .14, flz: .2, fla: .5, flp: -.3, fly: .03, frx: -.11, pron: .4, curl: .4 }),
   // turned away, looking back over my shoulder
   () => ({ hry: -.8, wy: -.06, cy: -.08, ny: .8, nx: -.04, nz: -.05, Lx: .12, Le: .35, Lz: .2, Rx: .06, Re: .3, Rz: .16, flx: .1, frx: -.08, flz: -.1, frz: .1, fla: -.55, fra: -.95, pron: .1, curl: .2 })];
 let pz = -1, wasStrike = false;

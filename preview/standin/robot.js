@@ -331,8 +331,9 @@ const first = new T.Quaternion(), rest = new T.Quaternion(), none = new T.Quater
 function shrug() {
   for (const s of 'LR') {
     const h = hung[s], q = B['ua' + s].quaternion, low = B['fa' + s], on = i => B['bend' + s + i].quaternion; to.set(0, -1, 0).applyQuaternion(q); const a = to.angleTo(h.dir);
-    // which way round it went: 0 by the side, 1 by the front. Straight up can be reached from anywhere, so there it settles in between
-    const f = mix(.43, clamp(Math.atan2(to.z - h.dir.z * to.dot(h.dir), (to.x - h.dir.x * to.dot(h.dir)) * h.k) / ROUND), smooth(Math.PI, 2.7, a)), t = clamp(a / OUT), u = clamp((a - OUT) / (UP - OUT));
+    // which way round it went: 0 by the side, 1 by the front. Straight up can be reached from anywhere and counts as by the side.
+    // Halfway between two drapes the folds of both cancel out and gape, so it moves quickly from one to the next.
+    const f = smooth(.2, .8, clamp(Math.atan2(to.z - h.dir.z * to.dot(h.dir), (to.x - h.dir.x * to.dot(h.dir)) * h.k) / ROUND) * smooth(Math.PI, 2.3, a)), t = clamp(a / OUT), u = smooth(OUT + .1, 2.35, a);
     raised[s === 'L' ? 0 : 1].set(t * (1 - f) * (1 - u), t * f * (1 - u), (1 - f) * u, f * u);
     half.set(Math.cos(f * ROUND) * h.k, 0, Math.sin(f * ROUND)).multiplyScalar(smooth(1.2, 2.8, a)).add(h.dir).add(to).normalize();
     first.setFromUnitVectors(h.dir, half); rest.setFromUnitVectors(half, to);
