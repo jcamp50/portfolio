@@ -103,19 +103,19 @@ def cup(k):
     # leather cushion: a fat ring that gives a little where it meets the head
     t = np.linspace(-.15 * PI, 1.35 * PI, 13)
     pad_ = [(-.0055 + .0125 * math.cos(s), .1005 - .0125 * math.sin(s)) for s in t]
-    q.append(surf(pad_, angle=180, mid=.1005).of('#8a5a34', .55, 0, .9))
-    q.append(surf([(-.016, .104), (-.03, .104)], True).of('#1a1b1d', .9, 0, 1, 'cushion'))
+    q.append(surf(pad_, angle=180, mid=.1005).of('#151517', .5, 0, .9))
+    q.append(surf([(-.016, .104), (-.03, .104)], True).of('#0c0c0d', .95, 0, 1, 'cushion'))
     # shell: seam, body, a dished outer face
-    q.append(surf([(.0035, .1125), (.0062, .114), (.0062, .1165)], angle=30).of('#b9bbbe', .25, 1))
-    q.append(surf([(.0052, .1165), (.0052, .121), (.0035, .1275), (-.001, .1318), (-.007, .1335)], angle=60).of('#dcd6c8', .42, 0, .08))
-    q.append(surf([(-.007, .1335), (-.0085, .1327), (-.016, .1322), (-.0335, .132)], True, angle=40).of('#d2ccbd', .5, 0, .2))
-    q.append(rod(.0035, .012, .001, 14, axis='z').move(k * .12, CY - .036, CZ - .03).of('#b9bbbe', .25, 1))
+    q.append(surf([(.0035, .1125), (.0062, .114), (.0062, .1165)], angle=30).of('#4a4c50', .3, 1))
+    q.append(surf([(.0052, .1165), (.0052, .121), (.0035, .1275), (-.001, .1318), (-.007, .1335)], angle=60).of('#1b1c1e', .4, 0, .08))
+    q.append(surf([(-.007, .1335), (-.0085, .1327), (-.016, .1322), (-.0335, .132)], True, angle=40).of('#222326', .55, 0, .2))
+    q.append(rod(.0035, .012, .001, 14, axis='z').move(k * .12, CY - .036, CZ - .03).of('#4a4c50', .3, 1))
     # yoke: a fork that holds the cup front and back, and a post into the band
     y_ = [(k * .1235, CY + .004, CZ - .0485), (k * .1265, CY + .03, CZ - .046), (k * .1255, CY + .056, CZ - .024), (k * .1235, CY + .062, CZ), (k * .1255, CY + .056, CZ + .024), (k * .1265, CY + .03, CZ + .046), (k * .1235, CY + .004, CZ + .0485)]
-    q.append(sweep(smooth_path(y_, 26), rounded(.007, .0045, .0016, 2), up=(1, 0, 0)).of('#c6c8ca', .24, 1))
+    q.append(sweep(smooth_path(y_, 26), rounded(.007, .0045, .0016, 2), up=(1, 0, 0)).of('#3c3e42', .32, 1))
     for s in (-1, 1):
-        q.append(rod(.0052, .011, .0012, 14, axis='z').move(k * .1225, CY + .003, CZ + s * .0455).of('#c6c8ca', .24, 1))
-    q.append(tube(smooth_path([(k * .1235, CY + .06, CZ), (k * .1215, CY + .085, CZ), (k * .1155, CY + .11, CZ)], 8), .0034, 12).of('#c6c8ca', .2, 1))
+        q.append(rod(.0052, .011, .0012, 14, axis='z').move(k * .1225, CY + .003, CZ + s * .0455).of('#3c3e42', .32, 1))
+    q.append(tube(smooth_path([(k * .1235, CY + .06, CZ), (k * .1215, CY + .085, CZ), (k * .1155, CY + .11, CZ)], 8), .0034, 12).of('#5a5c61', .26, 1))
     return q
 
 
@@ -123,9 +123,9 @@ CANS, BAND = cup(1) + cup(-1), []
 a = np.linspace(-.93, .93, 33)
 X = lambda r: np.c_[np.sin(a * 1.62) * (.114 + r), .19 + np.cos(a * 1.62) * (.0705 + r), np.full(33, CZ)]
 w = .5 + .5 * np.cos(a / .93 * PI * .8) * .9
-BAND.append(sweep(X(.0055), rounded(.026, .0052, .0022, 2), size=np.c_[.62 + .5 * w, np.ones(33)], up=(0, 0, 1)).of('#dcd6c8', .42, 0, .08))
+BAND.append(sweep(X(.0055), rounded(.026, .0052, .0022, 2), size=np.c_[.62 + .5 * w, np.ones(33)], up=(0, 0, 1)).of('#1b1c1e', .4, 0, .08))
 m = slice(4, 29)
-BAND.append(sweep(X(-.0028)[m], rounded(.03, .013, .0055, 4), size=np.c_[(.62 + .5 * w)[m], (.55 + .5 * w)[m]], up=(0, 0, 1)).of('#8a5a34', .55, 0, .9))
+BAND.append(sweep(X(-.0028)[m], rounded(.03, .013, .0055, 4), size=np.c_[(.62 + .5 * w)[m], (.55 + .5 * w)[m]], up=(0, 0, 1)).of('#151517', .5, 0, .9))
 
 NODES = {'box': box_ , 'ring': RING, 'cap': CAP, 'ledrim': LEDRIM, 'woofer': moving(.145, .05), 'mid': moving(.1, .034), 'cans': CANS, 'band': [p.move(0, -.185, 0) for p in BAND]}
 AT = {'ring': (.13, Y1, .11), 'cap': (.13, Y1, .11), 'ledrim': (.13, 1.045, F), 'woofer': (0, .34, F), 'mid': (0, .72, F), 'cans': (0, 5, 0), 'band': (0, 5.185, 0)}

@@ -130,7 +130,7 @@ $('tabs').innerHTML = Object.keys(names).map(k => `<button role="tab" data-c="${
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c;[...$('tabs').children].forEach(x => x.setAttribute('aria-selected', x === b)); rack(); };
 // What I have picked but is still downloading: I keep the old piece on until the new one is ready.
 let want = {}, stockAt = 0; const recent = [], SHOWN = { tops: ['moto', 'crop', 'hoodie', 'shirt', 'tank', 'bayern'], pants: ['camo', 'cargo', 'graph'], shoes: ['penny', 'nb', 'gat', 'clog', 'gel'] }; // what hangs on the rack
-const isOn = (c, id) => c === 'extras' ? Rb.worn.extras.has(id) : (c in want ? want[c] : Rb.worn[c]) === id;
+const isOn = (c, id) => c === 'extras' ? id === 'cans' ? headphones() : Rb.worn.extras.has(id) || ears.then === id : (c in want ? want[c] : Rb.worn[c]) === id;
 function rack() { $('items').innerHTML = Rb.ITEMS[cat].map(i => `<button data-i="${i.id}"><img src="wear/shots/${i.id}.webp" alt="">${i.name.replace(/ (\S{1,2})$/, '\u00a0$1')}</button>`).join(''); marks(); }
 function marks() { for (const x of $('items').children) { x.setAttribute('aria-pressed', isOn(cat, x.dataset.i)); x.setAttribute('aria-busy', cat in want && want[cat] === x.dataset.i); } }
 const piece = (c, id) => { const o = Rb.build(c, id); if (Rb.worn[c] !== id) o.forEach(x => x.visible = false); return o; };
@@ -141,8 +141,8 @@ function tryOn() { const all = Object.entries(want); if (!all.length || !all.eve
   strike = Math.max(strike, HOLD); hang(); marks(); }
 // While I stand at the closet, the rest of it downloads, one piece at a time.
 function stock(t) { if (mode !== 'fit' || trip.on || t < stockAt) return; stockAt = t + .35; for (const c in SHOWN) for (const i of Rb.ITEMS[c]) if (!piece(c, i.id).every(WEAR.settled)) return; stockAt = Infinity; }
-$('items').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.i; claim(id); if (cat === 'extras') { Rb.wear(cat, id); strike = HOLD; marks(); } else change({ [cat]: isOn(cat, id) ? null : id }); }; // a second click takes it off
-$('rand').onclick = () => { const o = {}; for (const c of ['tops', 'pants', 'shoes']) { const l = Rb.ITEMS[c].filter(i => !isOn(c, i.id)); o[c] = l[Math.random() * l.length | 0].id; } for (const i of Rb.ITEMS.extras) if (Rb.worn.extras.has(i.id)) Rb.wear('extras', i.id); for (const i of Rb.ITEMS.extras) if (Math.random() < .25) { claim(i.id); Rb.wear('extras', i.id); } change(o); strike = HOLD + .6; spinT += Math.PI * 2; dice(); };
+$('items').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.i; if (cat === 'extras') { pairs.includes(id) ? plug(isOn(cat, id) ? null : id) : Rb.wear(cat, id); strike = HOLD + 1; marks(); } else change({ [cat]: isOn(cat, id) ? null : id }); }; // a second click takes it off
+$('rand').onclick = () => { const o = {}; for (const c of ['tops', 'pants', 'shoes']) { const l = Rb.ITEMS[c].filter(i => !isOn(c, i.id)); o[c] = l[Math.random() * l.length | 0].id; } const rest = Rb.ITEMS.extras.filter(i => !i.ear); for (const i of rest) if (Rb.worn.extras.has(i.id)) Rb.wear('extras', i.id); for (const i of rest) if (Math.random() < .25) Rb.wear('extras', i.id); plug(pairs[Math.random() * 5 | 0] || null); change(o); strike = HOLD + 1; spinT += Math.PI * 2; dice(); };
 const PIPS = { 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] }; let rolled = 5;
 function dice(first) { const b = $('rand'); if (!first) { let n; do n = 2 + Math.floor(Math.random() * 5); while (n === rolled); rolled = n; b.classList.remove('roll'); void b.offsetWidth; b.classList.add('roll'); } b.querySelector('g').innerHTML = PIPS[rolled].map(([x, y]) => `<circle cx="${12 + x * 4.3}" cy="${12 + y * 4.3}" r="1.75"/>`).join(''); } dice(true);
 // The pictures in the list are made by tools/garments/shots.mjs. Here the pieces on the rack are waited for, then drawn once.
@@ -162,7 +162,7 @@ const hung = []; { Props.node('closet', 'frame', G.fit);
   all('tops', (it, i) => onRail('tops', it, [-.88, -.63, -.38, -.13, .18, .44][i], .2, .75, 1.35)); all('pants', it => onRail('pants', it, .84, .63, 1.02, 1.18));
   all('shoes', (it, i) => { const g = new T.Group(), x = [-.86, -.43, 0, .43, .86][i], o = piece('shoes', it.id); for (const k of [1, -1]) { const c = o[k > 0 ? 0 : 1].clone(); c.visible = true; c.position.set(k * .062, .083, 0); g.add(c); } behind(g); g.position.set(x, .141, -.76); G.fit.add(g); hung.push([g, 'shoes', it.id]); touchable('fit', G.fit, .3, .2, .36, x, .24, -.72, () => swap('shoes', it.id), g); }); }
 function hang() { for (const [g, c, id] of hung) g.visible = Rb.worn[c] !== id; const p = hung.filter(([g, c]) => c === 'pants' && g.visible); p.forEach(([g], i) => { g.position.x = HIT.find(h => h.obj === g).b.position.x = .85 + (i - (p.length - 1) / 2) * .17; }); } hang(); // the trousers share the end of the rail
-function swap(c, id) { claim(id); change({ [c]: id }); }
+function swap(c, id) { change({ [c]: id }); }
 
 // photo
 const PIC = document.createElement('canvas'); PIC.width = 1080; PIC.height = 1350; let picURL = '', prev = null;
@@ -188,24 +188,37 @@ stand.position.set(-1.02, 1.082, -.79); stand.rotation.y = .3; G.sound.add(stand
 const cones = [], amp = new T.Group(), power = new T.Group(); for (const k of [1, -1]) { const b = k < 0 ? amp : new T.Group(); Props.node('music', 'box', b); for (const [n, y] of [['woofer', .34], ['mid', .72]]) { const c = Props.node('music', n); c.position.set(0, y, .17); b.add(c); cones.push(c); } b.position.set(k * 1, 0, -.75); b.rotation.y = -k * .22; G.sound.add(b); }
 // what the hand moves on the near speaker, and the light that comes on
 const led = mesh(new T.SphereGeometry(.0043, 14, 8, 0, PI * 2, 0, PI / 2).rotateX(PI / 2), new T.MeshStandardMaterial({ color: '#2b2622', emissive: '#ffb45e', emissiveIntensity: 0, roughness: .35 }), .13, 1.045, .1705); power.position.set(.13, 1.08, .11); Props.node('music', 'cap', power); amp.add(power, led, Props.node('music', 'ring', at(new T.Group(), .13, 1.08, .11)), Props.node('music', 'ledrim', at(new T.Group(), .13, 1.045, .17)));
-/* The first song wakes the speakers: I walk over, press the button, and the music starts under my finger. If you leave with a song on, I take the headphones along, and they go back on the speaker when you return. */
-const wearing1 = () => Rb.ITEMS.extras.find(i => i.ear && Rb.worn.extras.has(i.id)), pairs = Rb.ITEMS.extras.filter(i => i.ear), cans = Rb.cans(), ears = { act: null, st: 0, t: 0, next: null, on: false, amp: false, turn: null, to: '', from: V(), fromQ: new T.Quaternion(), pop: false, dip: 0 };
+/* The first song wakes the speakers: I walk over, press the button, and the music starts under my finger. If you leave with a song on, I take the headphones along, and they go back on the speaker when you return.
+   There is one pair. Picked in the closet they are part of my outfit: I keep them on everywhere, and only rest them on the speaker while it plays. */
+const pairs = Rb.ITEMS.extras.filter(i => i.ear).map(i => i.id), wearing1 = () => pairs.some(i => Rb.worn.extras.has(i)), cans = Rb.build('extras', 'cans')[0], ears = { act: null, st: 0, t: 0, next: null, on: false, amp: false, mine: false /* picked in the closet */, no: false /* taken off while a song plays */, then: null /* what goes in once these are off */, cold: false /* resting them on a speaker that is still off */,  turn: null, to: '', from: V(), fromQ: new T.Quaternion(), pop: false, dip: 0 };
 const BY = () => spot('sound', -.5, -.6), front = u => .5 * Math.sqrt(Math.max(0, Math.sin(PI * u))); // around the speaker
 const PARK = V(0, -.05, 0);
-function stow() { stand.add(cans); cans.position.copy(PARK); cans.rotation.set(0, 0, 0); cans.scale.setScalar(1); ears.on = false; }
-function worn1() { Rb.B.head.add(cans); cans.position.set(0, 0, 0); cans.rotation.set(0, 0, 0); cans.scale.setScalar(1); ears.on = true; ears.act = null; }
+function stow() { stand.add(cans); cans.position.copy(PARK); cans.rotation.set(0, 0, 0); cans.scale.setScalar(1); cans.fit(false); ears.on = false; Rb.worn.extras.delete('cans'); marks(); }
+function worn1() { Rb.B.head.add(cans); cans.position.set(0, 0, 0); cans.rotation.set(0, 0, 0); cans.scale.setScalar(1); ears.on = true; ears.act = null; Rb.worn.extras.add('cans'); cans.fit(); marks(); }
 function lift1() { scene.attach(cans); ears.from.copy(Rb.root.worldToLocal(cans.position.clone())); ears.fromQ.copy(Rb.root.quaternion).invert().multiply(cans.quaternion); }
-function claim(id) { const a = ears.act, busy = a === 'back' || a === 'grab'; if (!pairs.some(i => i.id === id) || a === 'power' || !a && !ears.on) return; stow(); ears.act = ears.turn = null; if (busy) { ears.amp = mode === 'sound'; go(spot(mode), bound(mode, 'sound')); } } // one pair at a time
+function rested() { stow(); ears.act = null; if (ears.then) Rb.wear('extras', ears.then); ears.then = null; marks(); }
+const headphones = () => ears.act === 'don' || ears.act !== 'doff' && ears.on;
+function reachFor(act) { cans.fit(); scene.add(cans); ears.from.set(0, 1.2, -.2); ears.fromQ.identity(); Object.assign(ears, { act, t: 0, pop: true }); carry(+(act === 'doff')); } // from behind my back, or back there
+function shelve(cold, duck) { Object.assign(ears, { act: 'back', st: 1, t: 0, turn: -PI / 2, cold }); go(BY(), { bend: front, duck }); }
+// What the closet wants on my ears: the headphones, the earpods or nothing. Never both.
+function plug(id) {
+  const e = ears, on = id === 'cans', a = e.act; e.mine = on; e.no = !id && lit(); e.then = null; if (on) e.amp = false;
+  if (id !== 'pods' && Rb.worn.extras.has('pods')) Rb.wear('extras', 'pods');
+  if (id === 'pods' && !Rb.worn.extras.has('pods')) { if (e.on || a && a !== 'power') e.then = 'pods'; else Rb.wear('extras', 'pods'); }
+  if (a === 'don' || a === 'doff') { if ((a === 'don') !== on) { if (!e.pop) { e.pop = true; e.from.set(0, 1.2, -.2); e.fromQ.identity(); } Object.assign(e, { act: on ? 'don' : 'doff', t: Math.max(0, 1.05 - e.t) }); } } // changed your mind halfway
+  else if (a === 'back' || a === 'grab') { e.turn = null; e.cold = false; on ? worn1() : rested(); go(spot(mode), bound(mode, 'sound')); }
+  else if (a !== 'power' && on !== e.on) { if (calm || !handsFree()) on ? worn1() : rested(); else reachFor(on ? 'don' : 'doff'); }
+}
 function begin() { if (ears.next) { const s = ears.next; ears.next = null; Au.play(s); songs(); } }
-function play(s) { Au.stop(); cur = s; Au.prep?.(s); wakeDock(); if (mode === 'sound' && !ears.amp && !ears.on && !calm) { Au.wake(); ears.next = s; if (!ears.act) Object.assign(ears, { act: 'power', st: 0, t: 0 }); } else { if (mode === 'sound') ears.amp = true; Au.play(s); } songs(); }
+function play(s) { Au.stop(); cur = s; Au.prep?.(s); wakeDock(); if (mode === 'sound' && !ears.amp && !calm && (!ears.on || ears.cold || ears.mine && !ears.act)) { Au.wake(); ears.next = s; if (!ears.act) ears.on ? shelve(true) : Object.assign(ears, { act: 'power', st: 0, t: 0 }); } else { if (mode === 'sound') { ears.amp = true; if (calm) stow(); } Au.play(s); } songs(); }
 const bound = (m, was) => { return { bend: P.distanceTo(BY()) < .4 ? front : null, duck: was === 'gym' && P.z < -.8 }; };
 function route(m, was) {
   if (seat.q > 0 || bag.q > 0) { seat.to = m === 'work' ? null : m; return; } // up from the chair first
-  if (ears.act === 'doff') { stow(); ears.act = null; }
-  if (ears.act === 'power' || ears.act === 'back') { if (ears.act === 'back') worn1(); ears.act = null; begin(); }
-  if (ears.act === 'grab') { if (m === 'sound') { ears.act = ears.turn = null; ears.amp = true; go(spot(m)); } else ears.to = m; return; } ears.turn = null;
-  if (m === 'sound') { if (ears.act === 'don') worn1(); if (ears.on) { if (calm) { stow(); ears.amp = true; } else { Object.assign(ears, { act: 'back', st: 1, t: 0, turn: -PI / 2 }); go(BY(), { bend: front, duck: was === 'gym' && P.z < -.8 }); return; } } }
-  else if (was === 'sound' && lit() && !wearing1() && !ears.on && !ears.act) { ears.amp = false; if (calm) worn1(); else { Object.assign(ears, { act: 'grab', st: 1, t: 0, turn: -PI / 2, to: m }); hop(); return; } }
+  if (ears.act === 'doff') rested(); if (m === 'sound') ears.no = false;
+  if (ears.act === 'power' || ears.act === 'back') { if (ears.act === 'back') worn1(); ears.act = null; ears.cold = false; begin(); }
+  if (ears.act === 'grab') { if (m === 'sound') { ears.act = ears.turn = null; ears.amp = lit(); go(spot(m)); } else ears.to = m; return; } ears.turn = null;
+  if (m === 'sound') { if (ears.act === 'don') worn1(); if (ears.on && (lit() || !ears.mine)) { if (calm) { stow(); ears.amp = true; } else { shelve(false, was === 'gym' && P.z < -.8); return; } } }
+  else if (was === 'sound' && (ears.mine || lit() && !wearing1()) && !ears.on && !ears.act) { ears.amp = false; if (calm) worn1(); else { Object.assign(ears, { act: 'grab', st: 1, t: 0, turn: -PI / 2, to: m }); hop(); return; } }
   go(spot(m), bound(m, was)); }
 const hop = () => { go(BY()); trip.T = clamp(P.distanceTo(BY()) / 1.7, .25, .6); trip.run = 0; };
 const topOf = () => cans.localToWorld(V(0, .25, 0)), hold1 = (p, k) => { for (const [n, d] of [['L', 1], ['R', -1]]) { const w = cans.localToWorld(V(.125 * d, .1, 0)).add(dir(d * .055, -.07, -.03)); p['ik' + n] = k < 1 ? loc(d * .22, .95, .12).lerp(w, k) : w; p['pole' + n] = dir(d, -.8, .1); } p.ikRate = 26; p.pron = .4; p.curl = .55; return p; };
@@ -215,16 +228,16 @@ function carry(u, away) { // u from 0, where I picked them up, to 1, on my head
   cans.quaternion.copy(Rb.root.quaternion).multiply(ears.fromQ.clone().slerp(new T.Quaternion(), away ? 1 : a)).slerp(Rb.B.head.getWorldQuaternion(new T.Quaternion()), c); cans.scale.setScalar(ears.pop ? smooth(0, .25, u) : 1); }
 const handsFree = () => !trip.on && !seat.to && (!bag.q || bag.q === 1) && !gy.act && (mode !== 'court' || hp.s === 'drib') && !sb.live;
 function gear(dt, p) { const e = ears; e.t += dt; const button = power.localToWorld(V(0, .014, 0)).add(dir(0, .045, -.115));
-  if (!e.act) { if (Au.lost && e.on && mode !== 'sound') { if (calm) stow(); else if (handsFree()) { scene.attach(cans); e.from.set(0, 1.2, -.2); e.fromQ.identity(); Object.assign(e, { act: 'doff', t: 0, pop: true }); } } // the music gave up, so they come off
-    else if (Au.on && !trip.on && !seat.to && !calm) { if (mode === 'sound') { if (!e.amp) Object.assign(e, { act: 'power', st: 0, t: 0 }); } else if (!e.on && !wearing1() && handsFree()) { cans.fit?.(); scene.add(cans); e.from.set(0, 1.2, -.2); e.fromQ.identity(); Object.assign(e, { act: 'don', t: 0, pop: true }); } } }
+  if (!e.act) { if (Au.lost && e.on && !e.mine && mode !== 'sound') { if (calm) stow(); else if (handsFree()) reachFor('doff'); } // the music gave up, so they come off
+    else if ((Au.on || e.mine) && !trip.on && !seat.to && !calm) { if (mode === 'sound') { if (Au.on && !e.amp) e.on ? shelve(false) : Object.assign(e, { act: 'power', st: 0, t: 0 }); } else if (!e.on && (e.mine || !e.no && !wearing1()) && handsFree()) reachFor('don'); } }
   else if (e.act === 'power') { if (!e.st && !trip.on && !seat.to) { e.st = 1; e.turn = -PI / 2; hop(); } else if (e.st === 1) { reach(p, button, smooth(.35, 1, trip.on ? trip.u : 1)); if (!trip.on) { e.st = 2; e.t = 0; } }
     else if (e.st === 2) { reach(p, button.add(V(0, -.02 * Math.sin(PI * clamp(e.t / .3)), 0)), 1); e.dip = Math.sin(PI * clamp((e.t - .04) / .26)); if (e.t > .14 && !e.amp) { e.amp = true; begin(); } if (e.t > .42) { e.act = e.turn = null; e.dip = 0; go(spot('sound')); } } }
-  else if (e.act === 'grab') { if (trip.on && trip.b.distanceTo(BY()) > .1) { e.act = e.turn = null; return p; } const w = topOf().add(dir(0, .05, -.1)); reach(p, w, smooth(.3, 1, trip.on ? trip.u : 1)); if (trip.on) e.t = 0; else if (e.t > .12) { cans.fit?.(); lift1(); const to = e.to; Object.assign(e, { act: 'don', t: 0, pop: false, turn: null }); go(spot(to), bound(to, 'sound')); } }
+  else if (e.act === 'grab') { if (trip.on && trip.b.distanceTo(BY()) > .1) { e.act = e.turn = null; return p; } const w = topOf().add(dir(0, .05, -.1)); reach(p, w, smooth(.3, 1, trip.on ? trip.u : 1)); if (trip.on) e.t = 0; else if (e.t > .12) { cans.fit(); lift1(); const to = e.to; Object.assign(e, { act: 'don', t: 0, pop: false, turn: null }); go(spot(to), bound(to, 'sound')); } }
   else if (e.act === 'don') { const u = e.t / 1.05; if (u >= 1) worn1(); else { carry(u); hold1(p, smooth(0, .3, u)); p.nx = .18 * smooth(.4, .8, u); } }
-  else if (e.act === 'doff') { const u = 1 - e.t / 1.05; if (u <= 0) { stow(); e.act = null; } else { carry(u); hold1(p, smooth(0, .3, u)); p.nx = .18 * smooth(.4, .8, u); } }
+  else if (e.act === 'doff') { const u = 1 - e.t / 1.05; if (u <= 0) rested(); else { carry(u); hold1(p, smooth(0, .3, u)); p.nx = .18 * smooth(.4, .8, u); } }
   else if (e.act === 'back') { const left = trip.on ? (1 - trip.u) * trip.T : 0; if (trip.on && left < .85) { if (cans.parent !== scene) { scene.attach(cans); e.from.set(0, 1.16, .36); e.fromQ.identity(); e.pop = false; } carry(mix(.4, 1, left / .85), true); hold1(p, smooth(.85, .6, left)); e.t = 0; }
     else if (!trip.on) { if (e.st === 1) { e.st = 2; e.t = 0; if (cans.parent !== scene) scene.attach(cans); e.from.copy(cans.position); e.fromQ.copy(cans.quaternion); } const k = smooth(0, .34, e.t), to = stand.localToWorld(PARK.clone()), sq = stand.getWorldQuaternion(new T.Quaternion());
-      if (e.st === 2) { cans.position.lerpVectors(e.from, to, k); cans.position.y += .07 * Math.sin(PI * k); cans.quaternion.slerpQuaternions(e.fromQ, sq, k); if (k === 1) { stow(); e.amp = true; e.st = 3; } } hold1(p, 1); const w = topOf().add(dir(0, .05, -.1)); p.ikL.lerp(w, k); if (k > .4) p.ikR.lerp(loc(-.2, .95, .12), smooth(.4, 1, k)); p.wx = (p.wx || 0) + .16 * k; if (e.t > .46) { e.act = e.turn = null; go(spot('sound')); } } }
+      if (e.st === 2) { cans.position.lerpVectors(e.from, to, k); cans.position.y += .07 * Math.sin(PI * k); cans.quaternion.slerpQuaternions(e.fromQ, sq, k); if (k === 1) { stow(); e.amp = !e.cold; e.st = 3; if (e.amp) begin(); } } hold1(p, 1); const w = topOf().add(dir(0, .05, -.1)); p.ikL.lerp(w, k); if (k > .4) p.ikR.lerp(loc(-.2, .95, .12), smooth(.4, 1, k)); p.wx = (p.wx || 0) + .16 * k; if (e.t > .46) { if (e.cold) Object.assign(e, { act: 'power', st: 1, cold: false }); else { e.act = e.turn = null; go(spot('sound')); } } } }
   return p; }
 function toggle() { if (!cur) return play(list[0]); wakeDock(); if (ears.next) return; Au.on || Au.wait ? Au.pause() : Au.song ? Au.resume() : play(cur); songs(); }
 const onward = s => play(list[(list.indexOf(s) + 1) % list.length]); // a song that ends hands over to the next, and the last one to the first
