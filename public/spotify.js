@@ -69,8 +69,8 @@ function mount(el, first = list[0]) {
     box = el.parentElement;
     window.onSpotifyIframeApiReady = a => {
       api = a; if (!loaded) loaded = first;
-      add(loaded, el, () => { done(); next(); }); // loaded may already be a song clicked before the player was here
-      show(pool[0]);
+      add(loaded, el, () => { done(); warm(list); }); // loaded may already be a song clicked before the player was here
+      show(pool[0]); warm([]);
     };
     const s = document.createElement('script'); s.src = API; s.async = true; s.onerror = () => fail(new Error('Spotify player did not load')); document.head.append(s);
   });
@@ -82,7 +82,7 @@ function add(s, el, then) {
   const p = { song: s, ready: false }; pool.push(p);
   api.createController(el, { uri: s.uri, width: '100%', height: 80 }, c => {
     p.c = c; p.el = c.iframeElement; if (p === cur) ctl = c;
-    c.addListener('ready', () => { p.ready = true; then?.(); then = null; if (p === cur) { ready = true; if (want) start(); } }); // comes again after every load
+    c.addListener('ready', () => { p.ready = true; then?.(); then = null; if (p === cur) { ready = true; if (want) start(true); } }); // comes again after every load
     c.addListener('playback_update', e => { if (p === cur && ready) update(e.data); });
   });
   show(cur); return p;
@@ -92,14 +92,14 @@ function show(p) {
   if (pool.length > 1) for (const q of pool) if (q.el) { q.el.classList.toggle('off', q !== p); q.el.inert = q !== p; }
 }
 function reload(p, s) { p.song = s; p.ready = false; p.c.loadEntity(s.uri); }
-// Load these songs ahead of a tap, one after the other. A song from the search box takes over the last search's player.
-function warm(songs) { if (!touch) return; queue.push(...songs); next(); }
-let busy = false;
+// Load these songs ahead of a tap, one after the other, or all at once when a tap may be close. A song from the search box takes over the last search's player.
+function warm(songs, rush) { if (!touch) return; if (rush) lanes = 4; queue.push(...songs); for (let i = 0; i < lanes; i++) next(); }
+let busy = 0, lanes = 1;
 function next() {
-  if (busy || !api || !pool[0]?.ready) return;
+  if (busy >= lanes || !api || !pool.length || (lanes === 1 && !pool[0].ready)) return;
   const s = queue.shift(); if (!s) return; if (pool.some(p => p.song.uri === s.uri)) return next();
   const old = spare(); if (old) { reload(old, s); return next(); }
-  busy = true; const on = () => { if (!busy) return; busy = false; next(); }; add(s, null, on); setTimeout(on, 8000);
+  busy++; let over = false; const on = () => { if (over) return; over = true; busy--; next(); }; add(s, null, on); setTimeout(on, 8000);
 }
 const spare = () => pool.find(p => p !== cur && p.c && !list.some(s => s.uri === p.song.uri));
 
@@ -133,13 +133,14 @@ function prep(s) {
 }
 // Every play command starts the song over, and two close together can leave the player saying it plays with no sound. So send one,
 // leave it alone while it buffers, and try once more only if the song never moves. If it is still paused after that, the browser
-// wants the press to be inside Spotify's player. On a phone a second try comes too late after the tap to help, so say so sooner.
-function start() {
+// wants the press to be inside Spotify's player. On a phone a second try comes too late after the tap to help, so say so sooner,
+// and sooner still when the song was not loaded yet at the tap.
+function start(late) {
   calm(); halted = true; filling = false; ctl.play();
   let slow = touch;
   const again = () => { if (!want) return; if (filling) tries.push(setTimeout(again, 3000)); else { ctl.play(); tries.push(setTimeout(giveUp, 6000)); } };
   const giveUp = () => { if (!want) return; if (filling) return tries.push(setTimeout(giveUp, 3000)); if (!halted) { if (!slow) return lose(); slow = false; return tries.push(setTimeout(giveUp, 6500)); } Sp.blocked = true; want = null; tell(); };
-  tries = [touch ? setTimeout(giveUp, 4500) : setTimeout(again, 5000)];
+  tries = [touch ? setTimeout(giveUp, late ? 2000 : 4500) : setTimeout(again, 5000)];
 }
 function play(s) {
   calm(); dancing(false); song = want = s; danced = pos = len = 0; since1 = now(); stuck = Sp.lost = Sp.blocked = false;
