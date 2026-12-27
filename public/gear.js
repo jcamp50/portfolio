@@ -1,5 +1,5 @@
 /* Things worn over the clothes that are built here rather than draped: santa hat, backpack, chain, shades and watch. */
-window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, skin, collar, after, onArm }) => {
+window.Gear = ({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, front, outer, skin, collar, after, onArm }) => {
 const T = THREE, PI = Math.PI;
 // a grid of points becomes a smooth surface; loop: the columns meet
 function sheet(rows, cols, at, { loop, flip, uv = (u, v) => [u, v] } = {}) {
@@ -79,13 +79,13 @@ function backpack() {
   const home = { p: V(), q: new T.Quaternion() };
   // sit on whatever top I have on
   g.fit = () => {
-    const m = front(), a = m.geometry.attributes, p = a.position; if (p.count < 9) return; const si = a.skinIndex, sw = a.skinWeight, arm = i => { let w = 0; for (let k = 0; k < 4; k++) { w += onArm(si.getComponent(i, k)) * sw.getComponent(i, k); } return w; }, near = (x, y, z, r, f, best) => { for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Q = p.getZ(i); if ((x === null || Math.abs(X - x) < r) && (y === null || Math.abs(Y - y) < r) && (z === null || Math.abs(Q - z) < .035) && arm(i) < .5) best = f(best, X, Y, Q); } return best; };
-    let back = 0, n = 0; for (let y = 1.1; y < 1.37; y += .06) for (const x of [-.09, 0, .09]) { back += near(x, y, null, .025, (b, X, Y, Q) => Math.min(b, Q), 0); n++; } back = Math.min(-.1, back / n) - .004;
-    const hood = near(0, 1.42, null, .05, (b, X, Y, Q) => Math.min(b, Q), 0) < back - .035; home.p.set(0, (hood ? 1.405 : 1.445) - 1.2, back); home.q.setFromEuler(new T.Euler(hood ? .1 : .035, 0, 0)); place();
+    const m = outer(), coat = m !== front(), o = coat ? .042 : 0, a = m.geometry.attributes, p = a.position; if (p.count < 9) return; const si = a.skinIndex, sw = a.skinWeight, arm = i => { let w = 0; for (let k = 0; k < 4; k++) { w += onArm(si.getComponent(i, k)) * sw.getComponent(i, k); } return w; }, near = (x, y, z, r, f, best) => { for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Q = p.getZ(i); if ((x === null || Math.abs(X - x) < r) && (y === null || Math.abs(Y - y) < r) && (z === null || Math.abs(Q - z) < .035) && arm(i) < .5) best = f(best, X, Y, Q); } return best; };
+    let back = 0, n = 0; for (let y = coat ? 1.02 : 1.1; y < (coat ? 1.27 : 1.37); y += .06) for (const x of [-.09, 0, .09]) { back += near(x, y, null, .025, (b, X, Y, Q) => Math.min(b, Q), 0); n++; } back = Math.min(-.1, back / n) - .004;
+    const hood = near(0, 1.42, null, .05, (b, X, Y, Q) => Math.min(b, Q), 0) < back - .035; home.p.set(0, (coat ? 1.355 : hood ? 1.405 : 1.445) - 1.2, back); home.q.setFromEuler(new T.Euler(hood ? .1 : .035, 0, 0)); place();
     const on = v => v.applyQuaternion(home.q).add(home.p), F = (x, y) => near(x, y, null, .016, (b, X, Y, Q) => Math.max(b, Q), .06), pad = [], web = [];
-    for (const s of [1, -1]) { const top = x => near(x * s, null, 0, .014, (b, X, Y) => Math.max(b, Y), 1.4) - 1.2, f = (x, y) => V(x * s, y - 1.2, F(x * s, y) + .003), wide = y => near(null, y, 0, .02, (b, X) => Math.max(b, X * s), .1);
-      const y1 = top(.082), a1 = f(.092, 1.385), a2 = f(.103, 1.32), a3 = f(.115, 1.25), a4 = f(.128, 1.185); const w = Math.max(wide(1.12), .13);
-      pad.push(ribbon([on(V(.058 * s, -.03, -.004)), V(.068 * s, y1 + .003, -.07), V(.079 * s, y1 + .0125, -.015), V(.086 * s, mix(y1, a1.y, .35) + .0075, mix(-.015, a1.z, .72)), a1, a2, a3, a4], [V(0, .5, -.6), V(0, 1, -.35), V(0, 1, .1), V(0, .75, .65), V(0, .3, 1), V(.1 * s, 0, 1), V(.25 * s, 0, 1), V(.45 * s, 0, 1)], v => mix(.031, .025, smooth(.6, 1, v)), .0105));
+    for (const s of [1, -1]) { const top = x => coat ? .305 : near(x * s, null, 0, .014, (b, X, Y) => Math.max(b, Y), 1.4) - 1.2 /* the straps go under a hood that lies on the shoulders */, f = (x, y) => V(x * s, y - 1.2, F(x * s, y) + .003), wide = y => near(null, y, 0, .02, (b, X) => Math.max(b, X * s), .1);
+      const y1 = top(.082), a1 = f(.092 + o, 1.385), a2 = f(.103 + o, 1.32), a3 = f(.115 + o, 1.25), a4 = f(.128 + o, 1.185); const w = Math.max(wide(1.12), .13);
+      pad.push(ribbon([on(V(.058 * s, -.03, -.004)), V(.068 * s, y1 + .003, -.07), V((.079 + o) * s, y1 + .0125, -.015), V((.086 + o) * s, mix(y1, a1.y, .35) + .0075, mix(-.015, a1.z, .72)), a1, a2, a3, a4], [V(0, .5, -.6), V(0, 1, -.35), V(0, 1, .1), V(0, .75, .65), V(0, .3, 1), V(.1 * s, 0, 1), V(.25 * s, 0, 1), V(.45 * s, 0, 1)], v => mix(.031, .025, smooth(.6, 1, v)), .0105));
       web.push(ribbon([a4.clone().add(V(-.001 * s, .012, .004)), V((w - .012) * s, 1.13 - 1.2, a4.z * .62), V((w + .005) * s, 1.09 - 1.2, 0), V((w - .008) * s, 1.05 - 1.2, back * .75), on(V(.128 * s, -.43, -.03))], [V(.5 * s, 0, 1), V(s, 0, .8), V(s, 0, 0), V(s, 0, -.5), V(s, 0, -.3)], () => .0115, .003, 30)); }
     [pad, web].forEach((l, i) => { straps[i].geometry.dispose(); straps[i].geometry = shaded(merge(l)); });
   };
