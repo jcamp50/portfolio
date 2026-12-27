@@ -39,7 +39,7 @@ window.Score = {
 // What I have on when they walk away is their look, if they picked any of it.
 const dressed = () => { if (picked && Score.look) once('looks', Score.look()); };
 const near = new IntersectionObserver(list => { for (const e of list) { const id = e.target.id; if (e.isIntersecting) start(); else { if (id === 'closet') dressed(); send(); } } }, { threshold: .15 });
-for (const id of ['closet', 'music', 'sport']) near.observe($(id));
+for (const id of ['closet', 'music', 'reps']) near.observe($(id));
 new IntersectionObserver(([e]) => { $('record').classList.toggle('away', e.isIntersecting); }, { threshold: .15 }).observe($('contact')); // out of the way of the buttons there
 const leave = () => { dressed(); send(true); }; document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); }); addEventListener('pagehide', leave);
 }

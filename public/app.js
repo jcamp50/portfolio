@@ -57,6 +57,9 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('touchmo
 function keepPlace() { try { sessionStorage.setItem('place', JSON.stringify([stops.findLastIndex((s, i) => stopY(i) <= scrollY + 2), slide])); } catch { /* storage is off in some frames */ } }
 function comeBack() { const how = performance.getEntriesByType('navigation')[0]?.type; if (how !== 'back_forward' && how !== 'reload') return; let at; try { at = JSON.parse(sessionStorage.getItem('place')); } catch { /* start at the top */ } if (!at || !stops[at[0]]) return; history.scrollRestoration = 'manual';
   deck.scrollTo({ left: cards[clamp(at[1] || 0, 0, cards.length - 1)].offsetLeft - cards[0].offsetLeft, behavior: 'instant' }); onDeck(); scrollTo({ top: stopY(at[0]), behavior: 'instant' }); onScroll(); if (trip.on) trip.T = .01; }
+// a link to a section, or a menu tap before this script was running, goes to its place and leaves the address clean. Reps used to be #sport
+function land(now) { const h = location.hash === '#sport' ? '#reps' : location.hash, i = stops.findIndex(s => '#' + s.id === h); if (i < 0) return; history.replaceState(history.state, '', location.pathname + location.search); if (now) { scrollTo({ top: stopY(i), behavior: 'instant' }); onScroll(); if (trip.on) trip.T = .01; } else glideTo(i); }
+addEventListener('hashchange', () => land());
 addEventListener('pagehide', keepPlace); document.addEventListener('visibilitychange', () => { if (document.hidden) keepPlace(); });
 function slide1() { if (!glide.on) return; const u = clamp((performance.now() - glide.t) / 850), e = u < .5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2; if (u >= 1) glide.on = false; scrollTo({ top: mix(glide.a, glide.b, e), behavior: 'instant' }); if (u < 1) requestAnimationFrame(slide1); else onScroll(); }
 function onScroll() { const vh = innerHeight; let m = 'top'; if (glide.on) m = stops[Math.min(glide.i, secs.length - 1)].dataset.m; else for (const s of secs) if (s.getBoundingClientRect().top < vh * (phone ? .68 : .5)) m = s.dataset.m; enter(m);
@@ -594,7 +597,7 @@ function step(t, dt) {
   S.cA.intensity = tone.cA; S.cB.intensity = tone.cB; S.key.intensity = tone.key; S.floor.material.opacity = night ? .5 : .3; r.toneMappingExposure += ((night ? .78 : mode === 'pitch' ? 1 : 1.12) - r.toneMappingExposure) * k;
 }
 function progress() { if (!Au.song || real()) return; const s = Au.secs(); $('bf').style.width = Math.min(100, s / long(cur) * 100) + '%'; $('b0').textContent = clock(Math.min(long(cur), s)); if (s > long(cur)) onward(cur); } setInterval(progress, 250);
-stow(); songs(); rack(); size(); enter('top'); comeBack(); document.fonts?.ready.then(() => rack()); requestAnimationFrame(frame);
+stow(); songs(); rack(); size(); enter('top'); comeBack(); land(true); document.fonts?.ready.then(() => rack()); requestAnimationFrame(frame);
 /* real songs: only when the server has them, otherwise the samples stay */
 function useSongs(l, a) { Au.stop(); ears.next = null; cur = null; list = top5 = l; Au = a; say(a === Mv ? '' : NOTE); shut(); body.classList.toggle('real', real()); cover(); songs(); }
 window.Sp?.load().then(l => { if (!l) return; Sp.onchange = () => { if (!real()) return; if (!ears.next) cur = Sp.song; songs(); }; Sp.onended = s => { if (real()) onward(s); }; useSongs(l, Sp); Sp.mount($('sp1')).catch(() => useSongs([...Mv.SONGS], Mv)); });
