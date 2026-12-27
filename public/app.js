@@ -112,8 +112,8 @@ const me = V(), spotOnMe = V(), inFront = () => { Rb.B.hips.getWorldPosition(me)
 const aimPtr = e => { ptr.x = e.clientX / W * 2 - 1; ptr.y = 1 - e.clientY / H * 2; };
 addEventListener('pointermove', e => { aimPtr(e); ptr.on = e.pointerType === 'mouse' || !!drag; if (!drag) { if (e.target === cv && e.pointerType === 'mouse') { hot = trip.on && !trip.stroll ? null : pick(); cv.style.cursor = hot || mode === 'pitch' || mode === 'court' ? 'pointer' : mode === 'top' || mode === 'fit' ? 'grab' : ''; } else hot = null; return; }
   const dx = e.clientX - drag.x; if (Math.abs(dx) > 8) drag.moved = true; if (mode === 'top' || mode === 'fit') spinT = drag.s + dx * .009; else if (zone === 'sport' && Math.abs(dx) > (e.pointerType === 'mouse' ? 110 : 56)) { if (hp.s === 'load') hp.s = 'drib'; drag = null; turn(dx < 0 ? 1 : -1); } });
-// on the pitch and the court the whole screen plays, apart from the header line, the arrows and other controls
-const field = e => zone === 'sport' && mode !== 'gym' && !e.target.closest?.('button,a,input,textarea,.sw,.end,dialog,#sp,#bar,#nav');
+// on the pitch and the court the whole screen plays, apart from the header line, the arrows and other controls; in the gym it only takes swipes
+const field = e => zone === 'sport' && !e.target.closest?.('button,a,input,textarea,.sw,.end,dialog,#sp,#bar,#nav');
 document.addEventListener('pointerdown', e => {
   if (e.button || body.classList.contains('menu') || (e.target !== cv && !field(e))) return;
   aimPtr(e); drag = { x: e.clientX, s: spinT, moved: false, tap: mode === 'pitch' && sb.s === 'idle' && e.pointerType === 'touch' }; ptr.on = true; still = 0;
@@ -275,6 +275,13 @@ const cover = () => $('cover').innerHTML = list.slice(0, 4).map((s, i) => art(s,
 /* ---------- three places to move ---------- */
 function turn(d) { sport = SPORTS[(SPORTS.indexOf(sport) + d + 3) % 3]; enter('sport'); tally(); }
 $('s1').onclick = () => turn(-1); $('s2').onclick = () => turn(1);
+// the header line can be swiped sideways too: the words follow the finger, letting go moves on, and up or down still scrolls
+{ const row = document.querySelector('.sw'), h2 = row.querySelector('h2'); let from = null, slid = false;
+  const rest = () => { from = null; h2.style.translate = h2.style.transition = ''; };
+  row.addEventListener('pointerdown', e => { slid = false; if (e.pointerType !== 'mouse' && e.isPrimary) from = { x: e.clientX, id: e.pointerId, t: e.timeStamp }; });
+  row.addEventListener('pointermove', e => { if (!from || e.pointerId !== from.id) return; const dx = e.clientX - from.x; if (!slid && Math.abs(dx) < 10) return; if (!slid) { slid = true; row.setPointerCapture(from.id); h2.style.transition = 'none'; } h2.style.translate = `${clamp(dx * .25, -12, 12)}px`; });
+  row.addEventListener('pointerup', e => { if (!from || e.pointerId !== from.id) return; const dx = e.clientX - from.x, quick = e.timeStamp - from.t < 250; rest(); if (slid && Math.abs(dx) > (quick ? 24 : 48)) turn(dx < 0 ? 1 : -1); });
+  row.addEventListener('pointercancel', rest); row.addEventListener('click', e => { if (slid && e.detail) { e.stopPropagation(); e.preventDefault(); } slid = false; }, true); }
 const middle = () => { const w = $('verb'), on = w.querySelector('.on'); if (on) w.parentElement.style.transform = `translateX(${(w.clientWidth - on.offsetWidth) / 2}px)`; }; document.fonts?.ready.then(middle); addEventListener('resize', middle); // the arrows stay put, the words sit in the middle
 let shownT = '', verb = ''; function tally(big = '', small = '') { [...$('dots').children].forEach((d, i) => d.classList.toggle('on', SPORTS[i] === sport)); if (verb !== sport) { [...$('verb').children].forEach(w => { w.className = w.dataset.s === sport ? 'on' : w.dataset.s === verb ? 'was' : ''; }); verb = sport; middle(); } const k = big + '|' + small; if (k === shownT) return; shownT = k; $('n1').textContent = big; $('n2').textContent = small; $('score').classList.toggle('in', big !== ''); }
 
