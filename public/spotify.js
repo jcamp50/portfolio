@@ -11,6 +11,10 @@
 const API = 'https://open.spotify.com/embed/iframe-api/v1';
 let ctl = null, ready = false, song = null, on = false, want = null, loaded = null, list = [], tries = [];
 let danced = 0, since = 0, pos = 0, len = 0, sent = '', halted = true, filling = false, stuck = false, stale = false, moved = 0, since1 = 0;
+// iPhones only let sound start straight from a tap, and changing the song reloads Spotify's player, which takes too long to count.
+// So a phone keeps one player per song, all loaded before the tap, with only the current one showing.
+const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+let api = null, box = null, cur = null, pool = [], queue = [];
 const STUCK = 2.5, LOST = 6, SLOW = 15, LOAD = 10; // seconds. Spotify reports about once a second while a song plays
 const now = () => performance.now() / 1000;
 const tell = () => { const s = `${song?.uri}|${Sp.state}|${Sp.blocked}`; if (s !== sent) { sent = s; Sp.onchange?.(); } };
@@ -62,14 +66,42 @@ async function recommend(s) {
 function mount(el, first = list[0]) {
   return new Promise((done, fail) => {
     setTimeout(fail, 12000, new Error('Spotify player did not start')); // ad blockers can stop it without an error
-    window.onSpotifyIframeApiReady = api => api.createController(el, { uri: first.uri, width: '100%', height: 80 }, c => {
-      ctl = c; if (!loaded) loaded = first; else if (loaded.uri !== first.uri) c.loadEntity(loaded.uri); // clicked before the player was here
-      c.addListener('ready', () => { ready = true; done(); if (want) start(); }); // comes again after every load
-      c.addListener('playback_update', e => { if (ready) update(e.data); });
-    });
+    box = el.parentElement;
+    window.onSpotifyIframeApiReady = a => {
+      api = a; if (!loaded) loaded = first;
+      add(loaded, el, () => { done(); next(); }); // loaded may already be a song clicked before the player was here
+      show(pool[0]);
+    };
     const s = document.createElement('script'); s.src = API; s.async = true; s.onerror = () => fail(new Error('Spotify player did not load')); document.head.append(s);
   });
 }
+
+// One more of Spotify's players. Only the current one is listened to.
+function add(s, el, then) {
+  if (!el) { el = document.createElement('div'); box.append(el); }
+  const p = { song: s, ready: false }; pool.push(p);
+  api.createController(el, { uri: s.uri, width: '100%', height: 80 }, c => {
+    p.c = c; p.el = c.iframeElement; if (p === cur) ctl = c;
+    c.addListener('ready', () => { p.ready = true; then?.(); then = null; if (p === cur) { ready = true; if (want) start(); } }); // comes again after every load
+    c.addListener('playback_update', e => { if (p === cur && ready) update(e.data); });
+  });
+  show(cur); return p;
+}
+function show(p) {
+  cur = p; ctl = p?.c || null; ready = !!p?.ready;
+  if (pool.length > 1) for (const q of pool) if (q.el) { q.el.classList.toggle('off', q !== p); q.el.inert = q !== p; }
+}
+function reload(p, s) { p.song = s; p.ready = false; p.c.loadEntity(s.uri); }
+// Load these songs ahead of a tap, one after the other. A song from the search box takes over the last search's player.
+function warm(songs) { if (!touch) return; queue.push(...songs); next(); }
+let busy = false;
+function next() {
+  if (busy || !api || !pool[0]?.ready) return;
+  const s = queue.shift(); if (!s) return; if (pool.some(p => p.song.uri === s.uri)) return next();
+  const old = spare(); if (old) { reload(old, s); return next(); }
+  busy = true; const on = () => { if (!busy) return; busy = false; next(); }; add(s, null, on); setTimeout(on, 8000);
+}
+const spare = () => pool.find(p => p !== cur && p.c && !list.some(s => s.uri === p.song.uri));
 
 function update({ isPaused, isBuffering, position, duration }) {
   const end = duration > 0 && position >= duration - 50;
@@ -91,17 +123,23 @@ function update({ isPaused, isBuffering, position, duration }) {
 // Get a song into the player without starting it. A load takes a second or two, so do it as early as possible.
 function prep(s) {
   if (loaded?.uri === s.uri && !stale) return;
-  loaded = s; stale = false; if (!ctl) return;
-  ready = false; halted = true; since1 = now(); ctl.loadEntity(s.uri);
+  const again = stale; loaded = s; stale = false; if (!cur) return;
+  halted = true; since1 = now();
+  if (touch) {
+    const p = pool.find(p => p.song.uri === s.uri) || spare();
+    if (!p) return show(add(s)); show(p); if (p.song.uri === s.uri && !again) return;
+  }
+  ready = false; reload(cur, s);
 }
 // Every play command starts the song over, and two close together can leave the player saying it plays with no sound. So send one,
 // leave it alone while it buffers, and try once more only if the song never moves. If it is still paused after that, the browser
-// wants the press to be inside Spotify's player.
+// wants the press to be inside Spotify's player. On a phone a second try comes too late after the tap to help, so say so sooner.
 function start() {
   calm(); halted = true; filling = false; ctl.play();
+  let slow = touch;
   const again = () => { if (!want) return; if (filling) tries.push(setTimeout(again, 3000)); else { ctl.play(); tries.push(setTimeout(giveUp, 6000)); } };
-  const giveUp = () => { if (!want) return; if (filling) return tries.push(setTimeout(giveUp, 3000)); if (!halted) return lose(); Sp.blocked = true; want = null; tell(); };
-  tries = [setTimeout(again, 5000)];
+  const giveUp = () => { if (!want) return; if (filling) return tries.push(setTimeout(giveUp, 3000)); if (!halted) { if (!slow) return lose(); slow = false; return tries.push(setTimeout(giveUp, 6500)); } Sp.blocked = true; want = null; tell(); };
+  tries = [touch ? setTimeout(giveUp, 4500) : setTimeout(again, 5000)];
 }
 function play(s) {
   calm(); dancing(false); song = want = s; danced = pos = len = 0; since1 = now(); stuck = Sp.lost = Sp.blocked = false;
@@ -113,5 +151,5 @@ const pause = () => { calm(); want = null; if (ready) ctl.pause(); dancing(false
 function resume() { if (!song) return; if (!pos || Sp.lost) return play(song); if (ready) ctl.resume(); }
 const beat = () => song ? (danced + (on ? now() - since : 0)) * song.bpm / 60 / (song.half ? 2 : 1) : 0;
 
-window.Sp = { load, search, recommend, mount, prep, play, stop, pause, resume, wake() { }, beat, secs: () => pos, blocked: false, lost: false, onchange: null, onended: null, get len() { return len || song?.sec || 0; }, get on() { return on; }, get wait() { return !!want || stuck; }, get state() { return !song ? 'idle' : on ? 'playing' : want || stuck ? 'loading' : Sp.lost ? 'lost' : 'paused'; }, get song() { return song; } };
+window.Sp = { load, search, recommend, mount, prep, warm, touch, play, stop, pause, resume, wake() { }, beat, secs: () => pos, blocked: false, lost: false, onchange: null, onended: null, get len() { return len || song?.sec || 0; }, get on() { return on; }, get wait() { return !!want || stuck; }, get state() { return !song ? 'idle' : on ? 'playing' : want || stuck ? 'loading' : Sp.lost ? 'lost' : 'paused'; }, get song() { return song; } };
 }
