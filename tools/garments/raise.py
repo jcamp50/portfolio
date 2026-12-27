@@ -14,6 +14,7 @@ from scipy.spatial import cKDTree
 from cloth import Garment, body, over, poses, simulate, vertex_normals
 from export import OUT, occlusion
 
+FAR = {'puffer': .42}  # further than REACH
 SHAPES = {'side': (1.45, 0.), 'front': (1.45, 1.4), 'upside': (2.6, 0.), 'upfront': (2.6, 1.4)}  # how far the arms go up, and how far round from sideways to the front
 BENDS, REACH = 3, .26  # joints between chest and arm; the farthest a point may move, in metres (REACH in wear.js)
 CLOTH = {  # thickness of the mesh, bend, stretch, gap to the body, extra body: as in the scripts that draped them
@@ -21,6 +22,7 @@ CLOTH = {  # thickness of the mesh, bend, stretch, gap to the body, extra body: 
     'run': (.008, 7e-7, 1e-8, .005, dict(build=.015, waist=.024, hip=.014, fore=.012)), 'tank': (.008, 5e-7, 1e-8, .005, dict(build=.015, waist=.024, hip=.014, fore=.012)),
     'hoodie': (.0095, 1.2e-7, 1e-8, .008, dict(torso=.004, build=.016, hip=.006)), 'crop': (.0095, 1.4e-7, 1e-8, .008, dict(torso=.004, build=.016, hip=.006)),
     'moto': (.0095, 1.6e-8, 1e-8, .008, dict(torso=.004, build=.016, hip=.006)),
+    'puffer': (.0098, 3e-9, 1e-8, .017, dict(torso=.012, build=.028, hip=.014, waist=.012, fore=.006)),
     'shirt': (.0088, 2.2e-7, 8e-9, .006, dict(build=.012, waist=.012, hip=.012, fore=.003)), 'shirttuck': (.0088, 2.2e-7, 8e-9, .006, dict(build=.012, waist=.012, hip=.012, fore=.003))}
 
 
@@ -63,7 +65,7 @@ def sim(id, shape):
     names, piece, mp, uv = [str(n) for n in d['names']], d['piece'], d['map'], d['uv']
     keep = soft(names, piece)
     use, inv = np.unique(mp[keep], return_inverse=True)
-    G = SimpleNamespace(h=h, names=names, uv=uv[keep], piece=piece[keep], map=inv, X=d['X'][use])
+    G = SimpleNamespace(h=h, names=names, uv=uv[keep], piece=piece[keep], map=inv, X=d['bare' if id == 'puffer' else 'X'][use])  # a down jacket is filled again afterwards
     new = np.full(len(uv), -1)
     new[keep] = np.arange(keep.sum())
     G.tri = new[d['tri'][keep[d['tri']].all(1)]]
@@ -73,7 +75,7 @@ def sim(id, shape):
     hold = np.isin(G.piece, [i for i, n in enumerate(names) if n.startswith('hood')])
     for k, line in json.loads(str(d['sides'])).items():  # the neckline stays where it is, and what lies under a collar
         q, side = k.split('.')
-        if q in ('front', 'back') and side.startswith('neck'):
+        if q in ('front', 'frontL', 'frontR', 'back') and side.startswith('neck'):
             hold |= (G.piece == names.index(q)) & (cKDTree(line).query(G.uv)[0] < (.03 if id.startswith('shirt') else 1e-4))
     hold |= np.isin(G.piece, [i for i, n in enumerate(names) if n in ('ribfront', 'ribback')]) & (G.X[G.map][:, 1] > 1.3)
     if id == 'shirttuck':
@@ -81,11 +83,30 @@ def sim(id, shape):
         hold |= (abs(G.uv[:, 1] - TUCK) < 1e-4) & (((G.piece == 0) & (G.uv[:, 0] > .017)) | ((G.piece == 1) & (G.uv[:, 0] > CH - BACK - .001)))
     still = np.unique(G.map[hold])
     at = G.X[still].copy()
-    n = round(20 + 24 * UP)
+    n = round(20 + 24 * UP) * (2 if id == 'puffer' else 1)
     frames = [0] * 4 + [.5 - .5 * np.cos(np.pi * i / n) for i in range(n)] + [1] * 40
     bodyof = lambda t: over(body(raised(m, UP * t, front), **grow), '/tmp/g/fairfax.npz')
+    if id == 'puffer':
+        from puffer import bodyof as under
+        bodyof = lambda t: under([raised(m, UP * t, front)] * 2)(0)
+    pins = [(still, lambda t: at)] if len(still) else []
+    cb = None
+    if id == 'puffer':  # the elastic keeps the cuffs near the wrists, and its weight keeps the open front from swinging wide
+        for s in 'LR':
+            i = np.unique(G.map[G.piece == names.index('cuff' + s)])
+            p, back = np.c_[G.X[i], np.ones(len(i))], np.r_[m['fa' + s][:3, 1] * .055 * UP / 2.6, 0]
+            pins.append((i, lambda t, s=s, p=p, back=back: ((p + back * t) @ lift(m, s, UP * t, front).T)[:, :3]))
+        S = json.loads(str(d['sides']))
+        e = np.unique(np.concatenate([G.map[(G.piece == names.index(q)) & (cKDTree(S[q + '.zip']).query(G.uv)[0] < 1e-3)] for q in ('frontL', 'frontR')]))
+        mid = np.unique(G.map[(G.piece == names.index('back')) & (abs(G.uv[:, 0]) < .006)])
+        x0 = G.X[e, 0] * np.interp(G.X[e, 1], (.85, 1.35), (1.25, 1.05))
+
+        def cb(q, X, V):
+            X[e, 0] += (x0 - X[e, 0]) * .25
+            V[e, 0] *= .75
+            X[mid, 0] *= .8
     # layers are kept well apart: at the usual distance the folds at the shoulder cut through each other
-    X = simulate(G, frames, bodyof, bend=bend, stretch=stretch, gap=gap, thick=1.3 * h, relax=3, subs=24, damp=2., mu=.3, log=True, pins=[(still, lambda t: at)] if len(still) else None)
+    X = simulate(G, frames, bodyof, bend=bend, stretch=stretch, gap=gap, thick=1.3 * h, relax=3, subs=24, damp=2., mu=.08 if id == 'puffer' else .3, log=True, pins=pins or None, cb=cb)
     np.savez(f'/tmp/g/{id}_{shape}.npz', X=X, use=use)
 
 
@@ -110,7 +131,7 @@ def read(id):
 def out(id):
     page = read(id)
     blob = b''.join(change(id, shape, *page) for shape in SHAPES)
-    (OUT / f'{id}_up.js').write_text(f'(window.WEAR = window.WEAR || {{}}).{id}_up = {{ n: {len(page[1])}, data: "{base64.b64encode(blob).decode()}" }};\n')
+    (OUT / f'{id}_up.js').write_text(f'(window.WEAR = window.WEAR || {{}}).{id}_up = {{ n: {len(page[1])}, {f'far: {FAR[id]}, ' if id in FAR else ''}data: "{base64.b64encode(blob).decode()}" }};\n')
     print(id, len(blob) // 1024, 'KB')
 
 
@@ -169,6 +190,13 @@ def change(id, shape, w, P, st, N0, ao0, I, W, T):
     # where each page vertex went
     pos = np.full((len(d['X']), 3), np.nan)
     pos[u['use']] = u['X']
+    if id == 'puffer':
+        from puffer import field, swell
+        k = soft(names, piece)
+        T1 = mp[d['tri'][k[d['tri']].all(1)]]
+        H = field(d['uv'], piece, names, {a: np.array(b) for a, b in json.loads(str(d['sides'])).items()})
+        Y = swell(np.nan_to_num(pos), T1, np.where(k, H, 0), np.where(k, mp, 0))
+        pos[u['use']] = Y[u['use']]
     L = json.load(open(f"/tmp/g/{'shirt' if id == 'shirttuck' else id}.layout.json"))
     sheet = (d['uv'] + np.array(L['off'])[piece]) / L['size']
     dist, j = cKDTree(np.c_[d['X'][mp], sheet * .5]).query(np.c_[P, st * .5])
@@ -204,10 +232,11 @@ def change(id, shape, w, P, st, N0, ao0, I, W, T):
     cones = [(v[:3], v[3:6], v[6], v[7]) for v in A] + [((0, S[i, 0], c[2]), (0, S[i + 6, 0], c[2]), S[i, 2], S[i + 6, 2]) for i in range(0, len(S) - 6, 6)]
     ao = occlusion(X[one], vertex_normals(X[one], F), F, cones)[inv]
     print(id, shape, len(P), 'largest move', np.abs(D).max().round(3), 'ao', ao0.mean().round(2), ao.mean().round(2))
-    assert np.abs(D).max() < REACH
+    far = FAR.get(id, REACH)
+    assert np.abs(D).max() < far
     ao = ao.clip(.25, 1)  # deep in a fold the cloth may touch itself, which counts as fully dark
     D, ao, dN = np.round(D / .0003) * .0003, np.round(ao * 30) / 30, np.round(dN * 40) / 40  # no finer than anyone can see, so the file packs small
-    return np.round(np.c_[D / REACH, ao] * 32767).astype('<i2').tobytes() + np.round(np.c_[dN, np.zeros(len(P))] * 127).astype('i1').tobytes()
+    return np.round(np.c_[D / far, ao] * 32767).astype('<i2').tobytes() + np.round(np.c_[dN, np.zeros(len(P))] * 127).astype('i1').tobytes()
 
 
 if __name__ == '__main__':

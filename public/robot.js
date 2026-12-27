@@ -272,7 +272,7 @@ function pods() {
   return g;
 }
 
-const gear = window.Gear({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, after, front: () => front(), collar: () => ITEMS.tops.find(i => i.id === worn.tops)?.collar, skin: (x, y, z) => skin(x, y, z), onArm: b => window.WEAR.onArm(b) });
+const gear = window.Gear({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, after, front: () => front(), outer: () => coat() || front(), collar: () => ITEMS.tops.find(i => i.id === worn.tops)?.collar, skin: (x, y, z) => skin(x, y, z), onArm: b => window.WEAR.onArm(b) });
 const ITEMS = {
   tops: [
     { id: 'tee', name: 'Crew neck T', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
@@ -306,7 +306,7 @@ const ITEMS = {
     { id: 'pods', name: 'Wired earpods', bone: 'head', ear: true, make: pods },
     { id: 'cans', name: 'Over-ears', bone: 'head', ear: true, make: () => Rb.cans() }, // the pair that waits on the speaker; app.js puts them on and takes them off
     { id: 'santa', name: 'Santa hat', head: true, bone: 'head', make: () => gear.santa() },
-    { id: 'beanie', name: 'Beanie', head: true, bone: 'head', make: () => mesh(loft({ rings: [R(.165, .096, .12, 0, -.002, 2.4), R(.17, .099, .123, 0, -.002, 2.4), R(.21, .097, .118, 0, -.006, 2.3), R(.214, .089, .11, 0, -.008, 2.1), R(.245, .078, .096, 0, -.014), R(.278, .05, .062, 0, -.02), R(.294, .004, .004, 0, -.022)], rows: 70, seg: 160, full: true, disp: rib(44, .0016) }), cloth('#8e3a24', { rep: [30, 14], bump: 1.4, sheen: .6 })) },
+    { id: 'puffer', name: 'Puffer jacket', wear: 'puffer', make: w => fabric({ map: w + '.webp', hold: '#1b1b1e', seams: w + '_n.webp', kind: 'oxford', repeat: .008, depth: .16, thread: .1, rough: .6, sheen: .3, tint: '#8a8a94', spec: .42, inside: .55, wear: w, top: true }) }, // hangs open over any top
     { id: 'chain', name: 'Rope chain', bone: 'chest', make: () => gear.chain() },
     { id: 'backpack', name: 'Backpack', bone: 'chest', make: () => gear.backpack() },
     { id: 'shades', name: 'Square shades', bone: 'head', make: () => gear.shades() },
@@ -345,20 +345,32 @@ function shrug() {
 const cache = {}, worn = { tops: null, pants: null, shoes: null, extras: new Set() };
 function build(cat, id) { const it = ITEMS[cat].find(i => i.id === id), w = it.wear, key = cat + id; if (cache[key]) return cache[key]; const made = it.make(w); let o;
   if (cat === 'shoes') { const [a, b] = made; for (const s of [a, b]) s.scale.setScalar(1.04); B.ftL.add(a); B.ftR.add(b); a.rotation.y = .09; b.rotation.y = -.09; o = [a, b]; }
-  else if (cat === 'extras') { B[it.bone].add(made); o = [made]; }
-  else { const get = cat === 'tops' && id !== 'tank' ? window.WEAR.raise : garment; // a tank has no sleeves to drape again
-    o = [skinned(get(w), made)]; if (cat === 'tops') o[0].customDepthMaterial = window.WEAR.shadow; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; if (it.tuck) o[0].userData.tuck = get(it.tuck); Rb.scene.add(o[0]); }
+  else if (cat === 'extras' && !w) { B[it.bone].add(made); o = [made]; }
+  else { const get = cat !== 'pants' && id !== 'tank' ? window.WEAR.raise : garment; // a tank has no sleeves to drape again
+    o = [skinned(get(w), made)]; if (cat !== 'pants') o[0].customDepthMaterial = window.WEAR.shadow; o[0].bind(drapeSkel, new T.Matrix4()); o[0].renderOrder = -2; if (it.tuck) o[0].userData.tuck = get(it.tuck); Rb.scene.add(o[0]); }
   return cache[key] = o; }
+// The open jacket goes on as soon as its shape is here. What it covers of the top is left out, or folds would come through it when I move.
+const coat = () => worn.extras.has('puffer') && garment('puffer').userData.ready ? cache.extraspuffer[0] : null;
+function inner(g) {
+  if (g.userData.inner) return g.userData.inner; const u = g.userData.inner = new T.BufferGeometry(), p = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, hide = new Uint8Array(p.count), ix = g.index.array, keep = [], P = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const x = Math.abs(p.getX(i)), y = p.getY(i), z = p.getZ(i); let arm = 0; for (let k = 0; k < 4; k++) arm += window.WEAR.onArm(I.getComponent(i, k)) * W.getComponent(i, k); hide[i] = +(arm > .3 || y > 1.14 && (x > .165 || z < (y > 1.36 ? -.035 : 0)));
+    const k = 1 - .13 * smooth(.8, .92, y) * Math.max(smooth(.08, .13, x), smooth(.03, -.03, z)) * smooth(1.44, 1.36, y); P[i * 3] = p.getX(i) * k; P[i * 3 + 1] = y; P[i * 3 + 2] = z * k; } // the rest is pressed flat under it, except where the front is open
+  for (let i = 0; i < ix.length; i += 3) if (!(hide[ix[i]] && hide[ix[i + 1]] && hide[ix[i + 2]])) keep.push(ix[i], ix[i + 1], ix[i + 2]);
+  u.attributes = Object.create(g.attributes); u.attributes.position = new T.BufferAttribute(P, 3); u.boundingSphere = g.boundingSphere; u.userData = g.userData; u.setIndex(keep); let off = false; for (const [a, b] of [[g, u], [u, g]]) a.addEventListener('dispose', () => { if (!off) { off = true; b.dispose(); off = false; } }); return u; } // they share their data, so they leave graphics memory together
+function layer() {
+  const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), over = coat(), show = (k, v) => bare[k].forEach(o => o.visible = v);
+  show('arms', !over && (!top || !!top.short)); show('torso', !top || !!top.open); show('upper', !over && (!top || !!top.open && !top.sleeves)); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes); show('ankles', !!worn.shoes);
+  for (const o of bare.legs) o.geometry.setDrawRange(pants?.short ? o.userData.hip : 0, Infinity);
+  if (over) over.visible = true;
+  if (top) { const g = garment(pants && top.tuck || top.wear), o = build('tops', top.id)[0]; if (!over || g.userData.ready) o.geometry = over ? inner(g) : g; } // half tucked, when there is a waistband to tuck it into
+  Object.assign(girth, over ? { x: .235, f: .19, b: .2 } : !top ? { x: .155, f: .115, b: .105 } : top.short ? { x: .19, f: .15, b: .135 } : { x: .2, f: .165, b: .15 }); // half my width, front and back
+}
 function wear(cat, id) {
-  if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key] && worn.extras.delete(h.id)) cache['extras' + h.id].forEach(o => o.visible = false); worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; drape(); return; }
+  if (cat === 'extras') { const it = ITEMS.extras.find(i => i.id === id), on = !worn.extras.has(id); for (const key of ['head', 'ear']) if (on && it[key]) for (const h of ITEMS.extras) if (h[key] && worn.extras.delete(h.id)) cache['extras' + h.id].forEach(o => o.visible = false); worn.extras[on ? 'add' : 'delete'](id); build(cat, id).forEach(o => o.visible = on && (!it.wear || !!garment(it.wear).userData.ready)); const hat = ITEMS.extras.some(h => h.head && worn.extras.has(h.id)); topTape.forEach(t => t.visible = !hat); tuck = +hat; if (id === 'puffer') window.WEAR.whenReady('puffer', layer); drape(); return; }
   // id null takes it off
   if (worn[cat]) build(cat, worn[cat]).forEach(o => o.visible = false); worn[cat] = id; if (id) build(cat, id).forEach(o => o.visible = true);
-  const it = c => ITEMS[c].find(i => i.id === worn[c]), top = it('tops'), pants = it('pants'), show = (k, v) => bare[k].forEach(o => o.visible = v);
-  show('arms', !top || !!top.short); show('torso', !top || !!top.open); show('upper', !top || !!top.open && !top.sleeves); show('core', !top || !pants || !!top.open || !!top.crop); show('legs', !pants || !!pants.short); show('feet', !worn.shoes); show('ankles', !!worn.shoes);
-  for (const o of bare.legs) o.geometry.setDrawRange(pants?.short ? o.userData.hip : 0, Infinity);
-  if (top?.tuck) build('tops', top.id)[0].geometry = garment(pants ? top.tuck : top.wear); // half tucked, when there is a waistband to tuck it into
-  if (cat === 'tops') Object.assign(girth, !top ? { x: .155, f: .115, b: .105 } : top.short ? { x: .19, f: .15, b: .135 } : { x: .2, f: .165, b: .15 }); // half my width, front and back
-  if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, drape) : drape(); else if (top?.tuck) drape();
+  layer(); const top = worn.tops && ITEMS.tops.find(i => i.id === worn.tops);
+  if (cat === 'tops') top ? window.WEAR.whenReady(top.wear, () => { layer(); drape(); }) : drape(); else if (top?.tuck) drape();
 }
 
 /* ---------- inverse kinematics ---------- */

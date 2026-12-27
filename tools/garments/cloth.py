@@ -47,8 +47,8 @@ class Garment:
         self.h, self.uv, self.x, self.tri, self.piece, self.edges = h, [], [], [], [], {}
         self.count, self.names, self.weld = 0, [], []
 
-    def piece_(self, name, sides, place, flip=False):
-        """sides: ordered dict side name -> polyline (closed loop, counter-clockwise); place: uv -> 3D start."""
+    def piece_(self, name, sides, place, flip=False, extra=None):
+        """sides: ordered dict side name -> polyline (closed loop, counter-clockwise); place: uv -> 3D start; extra: points the mesh must have."""
         h, loop, idx = self.h, [], {}
         for k, (line, n) in sides.items():
             n = n or max(2, round(length(line) / h))
@@ -62,7 +62,11 @@ class Garment:
         g = np.c_[gx.ravel(), gy.ravel()]
         g += np.random.default_rng(len(self.names)).uniform(-.12, .12, g.shape) * h
         g = g[inside(g, loop)]
-        g = g[cKDTree(resample(np.vstack([loop, loop[:1]]), len(loop) * 3)).query(g)[0] > h * .62]
+        rim = cKDTree(resample(np.vstack([loop, loop[:1]]), len(loop) * 3))
+        g = g[rim.query(g)[0] > h * .62]
+        if extra is not None:
+            extra = extra[inside(extra, loop) & (rim.query(extra)[0] > h * .4)]
+            g = np.vstack([extra, g[cKDTree(extra).query(g)[0] > h * .7]])
         p = np.vstack([loop, g])
         t = Delaunay(p).simplices
         a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]
@@ -136,9 +140,10 @@ class Garment:
         self.area = m
 
 
-def strip(F, name, loops, rows):
+def strip(F, name, loops, rows, even=0):
     """Add a band along an opening (a turned-up cuff, a folded hem). loops: list of edge-key lists, each a closed
-    or open run of (piece, side, reversed). rows: (distance in from the edge, offset along the normal)."""
+    or open run of (piece, side, reversed). rows: (distance in from the edge, offset along the normal).
+    even: how many points to either side share one direction, so a filled edge does not come out ragged."""
     N = vertex_normals(F.X, F.T)
     for li, loop in enumerate(loops):
         cols = []
@@ -156,15 +161,22 @@ def strip(F, name, loops, rows):
             cols.append((k, p[o], nrm[o]))
         P, U, Q = [], [], []
         s0 = 0
+        def level(v):
+            w = np.pad(v, ((even, even), (0, 0)), 'edge')
+            return sum(w[i:i + len(v)] for i in range(2 * even + 1)) / (2 * even + 1)
         for ci, (k, p, nrm) in enumerate(cols):
             s = s0 + np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
             s0 = s[-1]
             rr, nn = [], []
             for d, off in rows:
                 x, n = lookup(F, k, p + nrm * max(d, 0), N)
+                n = level(n)
                 if d < 0:
                     x1, _ = lookup(F, k, p + nrm * .006, N)
-                    x = x + (x - x1) / .006 * -d
+                    along = level(x - x1) / .006
+                    if even:  # where the cloth is stretched the band does not stretch with it
+                        along /= np.maximum(1, np.linalg.norm(along, axis=1, keepdims=True))
+                    x = x + along * -d
                 rr.append(x + n * off)
                 nn.append(n)
             a = 0 if ci == 0 else 1

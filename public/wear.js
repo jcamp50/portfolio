@@ -157,7 +157,7 @@ function fill(g, w) {
 }
 function fillUp(g, w) {
   const s = atob(w.data), b = new Uint8Array(s.length), n = w.n; for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); w.data = null;
-  for (let i = 0; i < 4; i++) { g.setAttribute('up' + i, new T.BufferAttribute(new Int16Array(b.buffer, i * n * 12, n * 4), 4, true)); g.setAttribute('upN' + i, new T.BufferAttribute(new Int8Array(b.buffer, i * n * 12 + n * 8, n * 4), 4, true)); }
+  for (let i = 0; i < 4; i++) { const a = new Int16Array(b.buffer, i * n * 12, n * 4); g.setAttribute('up' + i, w.far ? new T.BufferAttribute(Float32Array.from(a, (v, k) => v / 32767 * (k % 4 < 3 ? w.far / REACH : 1)), 4) : new T.BufferAttribute(a, 4, true)); g.setAttribute('upN' + i, new T.BufferAttribute(new Int8Array(b.buffer, i * n * 12 + n * 8, n * 4), 4, true)); }
 }
 const script = (id, f) => { const s = document.createElement('script'); s.src = `wear/${id}.js`; s.onload = f; after(() => document.head.append(s)); };
 // Returns a geometry straight away; it fills in when its file arrives.

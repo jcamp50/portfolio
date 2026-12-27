@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 OUT = Path(__file__).resolve().parents[2] / 'public' / 'wear'
@@ -1054,6 +1054,113 @@ def track():
     tick(S, 'frontL', .135, -.215, .046, 232.)
     S.rgb = S.rgb.clip(0, 255)
     S.color(88)
+    S.normals()
+
+
+def puffer():
+    from puffer import ARMS, CUFFH, CW, LINES
+    S = Sheet('puffer')
+    base, tape, metal = np.array([27, 27, 30], np.float32), (17, 17, 19), (66, 67, 71)
+    cloth_noise(S, base, .8, .5, 41)
+    wrinkles(S, .55, 60, 900, 42, 0, .8, 1.4)
+    for n in S.names:
+        if n + '.box' in S.sides or n.startswith('fold'):
+            continue
+        for e in {k.split('.')[1] for k in S.sides if k.startswith(n + '.')}:
+            S.seam(n, e, .006)
+    rng = np.random.default_rng(6)
+    for n, lines in [(p, LINES) for p in ('frontL', 'frontR', 'back')] + [('sleeve' + z, ARMS) for z in 'LR']:
+        w, X, Y = S.grid(n)
+        for y in lines:  # the stitching gathers the cloth above and below it
+            for side in (1, -1):
+                r = np.interp(X, np.linspace(-.4, .4, 1600), gaussian_filter(rng.normal(size=1600), 3) * 5)
+                d = (Y - y) * side
+                S.h[w] += r * np.where(d > 0, np.exp(-(abs(d) / .014) ** 1.4), 0) * .55
+            S.h[w] -= np.exp(-((Y - y) / .0016) ** 2) * .9
+            S.rgb[w] *= (1 - .35 * np.exp(-((Y - y) / .0018) ** 2))[..., None]
+
+    def zipper(p, l, w=1.):
+        S.line(p, l, 15 * w, -.35, color=tape, blur=1)
+        for g in (-1, 1):
+            t = np.gradient(np.asarray(l, float), axis=0)
+            t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
+            S.line(p, l + np.c_[-t[:, 1], t[:, 0]] * .0075 * w * g, .8, -.6, (2.6, .9), color=(48, 48, 52), alpha=.8)
+        S.line(p, l, 5.4 * w, 1.1, color=(34, 34, 37), blur=.7)
+        S.line(p, l, 4.6 * w, .9, (1.5, 1.2), color=metal, blur=.5)
+
+    def snap(p, x, y, rim, mid):
+        l = np.array([(x, y), (x + 1e-4, y)])
+        S.line(p, l, 10.5, 1.5, color=rim, blur=.8)
+        S.line(p, l, 6, -.5, color=mid, blur=.6)
+
+    def flag(d, x, y, w, h):  # x, y: top left; navy bars, white and red between them
+        d.rectangle([x, y, x + w, y + h], fill=(20, 28, 58))
+        d.rectangle([x, y + h * .2, x + w / 2, y + h * .8], fill=(226, 226, 226))
+        d.rectangle([x + w / 2, y + h * .2, x + w, y + h * .8], fill=(178, 26, 38))
+
+    def label(w, h, draw):
+        im = Image.new('RGB', (w, h))
+        draw(ImageDraw.Draw(im))
+        return np.asarray(im, np.float32)
+    font = lambda n: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', n)
+    for z, g in (('L', 1), ('R', -1)):
+        zipper('front' + z, S.inset('front' + z, 'zip', .011))
+        S.line('front' + z, S.inset('front' + z, 'zip', .024), .8, -.5, (2.6, .9), color=(50, 50, 54), alpha=.8)
+        S.line('front' + z, S.inset('front' + z, 'hem', .006), .8, -.5, (2.6, .9), color=(50, 50, 54), alpha=.7)
+        q = np.array([(.160 * g, -.335), (.182 * g, -.528)])  # hand pockets
+        S.line('front' + z, q, 26, 1.2, blur=2.5)
+        zipper('front' + z, q, .8)
+        S.line('front' + z, np.array([q[0], q[0] * .93 + q[1] * .07]), 8, 1.8, color=(58, 58, 62), blur=.8)
+        S.line('front' + z, np.array([q[0] * .93 + q[1] * .07, q[0] * .82 + q[1] * .18]), 5, 1.4, color=(40, 40, 43), blur=.8)
+        c = 'cuff' + z
+        w, X, Y = S.grid(c)  # elastic, with a tab over it that closes with a snap
+        S.h[w] += np.sin(X * 2 * np.pi / .0055 + .6 * np.sin(Y * 300)) * .4
+        S.line(c, np.array([(-.052, -CUFFH / 2), (.030, -CUFFH / 2)]), 23, 1.8, color=base * 1.12, blur=1)
+        S.line(c, np.array([(-.050, -CUFFH / 2 + .009), (.030, -CUFFH / 2 + .009)]), .8, -.5, (2.4, .9), color=(52, 52, 56))
+        S.line(c, np.array([(-.050, -CUFFH / 2 - .009), (.030, -CUFFH / 2 - .009)]), .8, -.5, (2.4, .9), color=(52, 52, 56))
+        snap(c, -.030, -CUFFH / 2, (44, 44, 48), (30, 30, 33))
+        snap(c, -.057, -CUFFH / 2, (150, 152, 158), (90, 92, 97))
+
+    def patch(d):
+        d.rectangle([0, 0, 400, 340], fill=(15, 15, 17))
+        flag(d, 145, 110, 110, 70)
+        d.text((200, 222), 'TOMMY', font=font(30), fill=(66, 66, 71), anchor='mm')
+        d.text((200, 258), 'HILFIGER', font=font(30), fill=(66, 66, 71), anchor='mm')
+    im = label(400, 340, patch)
+    S.paste('sleeveL', im, np.ones((340, 400), np.float32), -.040, -.026, .046 / 400, 1.)
+    k = np.array([(-.040, -.026), (.006, -.026), (.006, -.0651), (-.040, -.0651), (-.040, -.026)])
+    for a, b in zip(k[:-1], k[1:]):
+        S.line('sleeveL', np.array([a, b]) * .96 + k[:-1].mean(0) * .04, .8, -.5, (2.4, .9), color=(48, 48, 52))
+    # hood: 0 is the edge round the face, outside above it on the sheet
+    lo, hi = S.sides['collarhood.box'].min(0), S.sides['collarhood.box'].max(0)
+    n = 'collarhood'
+    for g in (-1, 1):
+        for d in (-.0025, .0025):
+            S.line(n, np.array([(g * hi[0] * .2 + d, .035), (g * hi[0] * .2 + d, hi[1] - .03)]), .8, -.6, (2.6, .9), color=(50, 50, 54), alpha=.8)
+        zipper(n, np.array([(g * (hi[0] - .009), -.03), (g * (hi[0] - .009), .056)]))
+    for v in (.028, -.026):
+        S.line(n, np.array([(lo[0] + .02, v), (hi[0] - .02, v)]), .9, -.7, (2.6, .9), color=(50, 50, 54), alpha=.8)
+
+    def band(d):
+        d.rectangle([0, 0, 1600, 220], fill=(14, 14, 16))
+        flag(d, 772, 86, 56, 44)
+        for x, t in ((560, 'T O M M Y'), (1040, 'H I L F I G E R')):
+            d.text((x, 108), t, font=font(44), fill=(120, 121, 126), anchor='mm')
+    im = label(1600, 220, band)[::-1]
+    S.paste(n, im, np.ones(im.shape[:2], np.float32), -.085, .0265, .170 / 1600, .4)
+    # turned edges and fittings
+    for f in S.names:
+        if f.startswith('fold'):
+            S.fill(f, 3, .1, base * .8)
+        elif f.startswith('collar') and f != n:
+            u, v = S.sides[f + '.box'].max(0)
+            S.fill(f, u, v, (50, 51, 55) if 'stop' in f or 'slide' in f else (22, 22, 24))
+            if f == 'collarpull':
+                for a, b, c in ((.034, .040, (24, 32, 62)), (.040, .046, (222, 222, 222)), (.046, .052, (176, 28, 40)), (.052, .056, (24, 32, 62))):
+                    p, q = S.p(f, (0, b))[0] - [2, 0], S.p(f, (u, a))[0] + [2, 0]
+                    S.rgb[int(p[1]):int(q[1]), int(p[0]):int(q[0])] = c
+    S.rgb = S.rgb.clip(0, 255)
+    S.color(90)
     S.normals()
 
 
