@@ -291,20 +291,20 @@ const ITEMS = {
     { id: 'sweats', name: 'Wide sweats', wear: 'sweats', make: w => fabric({ map: w + '.webp', hold: '#b5b7bd', seams: w + '_n.webp', kind: 'fleece', repeat: .02, depth: .22, thread: .1, mix: 'marl', mixed: .42, mixRep: .13, rough: 1, sheen: .6, tint: '#e6e6ec', spec: .15, wear: w }) },
     { id: 'cargo', name: 'Cargo pants', wear: 'cargo', make: w => fabric({ map: w + '.webp', hold: '#48372c', seams: w + '_n.webp', kind: 'ripstop', repeat: .024, depth: .7, thread: .4, mix: 'slub', mixed: .7, rough: .9, sheen: .12, wear: w }) },
     { id: 'track', name: 'Track pants', wear: 'track', make: w => fabric({ map: w + '.webp', hold: '#19191c', seams: w + '_n.webp', kind: 'oxford', repeat: .009, depth: .15, thread: .12, rough: .54, sheen: .25, tint: '#8a8a94', spec: .45, wear: w }) },
-    { id: 'camo', name: 'Camo cargo shorts', short: true, wear: 'camo', make: w => fabric({ map: w + '.webp', hold: '#b09a84', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .4, thread: .25, mix: 'slub', mixed: .35, rough: .92, sheen: .1, wear: w }) },
+    { id: 'camo', name: 'Camo shorts', short: true, wear: 'camo', make: w => fabric({ map: w + '.webp', hold: '#b09a84', seams: w + '_n.webp', kind: 'twill', repeat: .014, depth: .4, thread: .25, mix: 'slub', mixed: .35, rough: .92, sheen: .1, wear: w }) },
     { id: 'shorts', name: 'Training shorts', short: true, wear: 'shorts', make: w => fabric({ color: '#1a1a1d', seams: w + '_n.webp', kind: 'oxford', repeat: .008, depth: .2, thread: .15, rough: .62, sheen: .25, tint: '#70707a', spec: .55, wear: w }) }
   ],
   shoes: [
     { id: 'tokuten', name: 'Low sneakers', make: () => window.WEAR.shoe('tokuten', { hold: '#b9432f' }) },
     { id: 'gel', name: 'Mesh runners', make: () => window.WEAR.shoe('gel', { depth: .05, hold: '#d8d5cc' }) },
-    { id: 'gat', name: 'German army trainers', make: () => window.WEAR.shoe('gat', { depth: .08, hold: '#e6e4df' }) },
+    { id: 'gat', name: 'Army trainers', make: () => window.WEAR.shoe('gat', { depth: .08, hold: '#e6e4df' }) },
     { id: 'nb', name: 'Suede runners', make: () => window.WEAR.shoe('nb', { depth: .12, hold: '#9c9b98' }) },
     { id: 'clog', name: 'Suede clogs', make: () => window.WEAR.shoe('clog', { depth: .2, sheen: .3, tint: '#8a8794', hold: '#57555c' }) },
     { id: 'penny', name: 'Penny loafers', make: () => window.WEAR.shoe('penny', { depth: 0, spec: 1, hold: '#431313' }) }
   ],
   extras: [
     { id: 'pods', name: 'Wired earpods', bone: 'head', ear: true, make: pods },
-    { id: 'cans', name: 'Over-ear headphones', bone: 'head', ear: true, make: () => Rb.cans() }, // the pair that waits on the speaker; app.js puts them on and takes them off
+    { id: 'cans', name: 'Over-ears', bone: 'head', ear: true, make: () => Rb.cans() }, // the pair that waits on the speaker; app.js puts them on and takes them off
     { id: 'santa', name: 'Santa hat', head: true, bone: 'head', make: () => gear.santa() },
     { id: 'puffer', name: 'Puffer jacket', wear: 'puffer', make: w => fabric({ map: w + '.webp', hold: '#1b1b1e', seams: w + '_n.webp', kind: 'oxford', repeat: .008, depth: .16, thread: .1, rough: .6, sheen: .3, tint: '#8a8a94', spec: .42, inside: .55, wear: w, top: true }) }, // hangs open over any top
     { id: 'chain', name: 'Rope chain', bone: 'chest', make: () => gear.chain() },
