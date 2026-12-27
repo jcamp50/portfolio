@@ -1,6 +1,6 @@
 # jordancampbell.me
 
-The site is plain files in `public/` (`index.html` starts everything). Next.js serves them on Vercel, along with the two APIs in `app/api`. `tools/` holds the scripts that make the 3D clothes, furniture and the face photo.
+The site is plain files in `public/` (`index.html` starts everything). Next.js serves them on Vercel, along with the APIs in `app/api`. `tools/` holds the scripts that make the 3D clothes, furniture and the face photo.
 
 To run it locally, `node scripts/serve.mjs` and open http://localhost:4321. It needs no install. `npm run build && npm start` runs it the way Vercel does.
 
@@ -38,3 +38,11 @@ TO_EMAIL=...
 ```
 
 `TO_EMAIL` gets the photos and must be the address of the Resend account, because the emails come from Resend's shared `onboarding@resend.dev`. To use another inbox or your own sender, verify a domain in Resend and change `FROM` in `lib/fit-api.mjs`.
+
+## Records at /stats
+
+`/stats` is linked only from the bar chart icon in the Contact section. It shows the records from the sports, the most picked clothes, the last recommended songs and a few totals. `public/score.js` counts what a visitor does and `lib/stats-api.mjs` checks it: a score that is faster than the animations allow is dropped. A visitor can still fake a slow one, because the games run in their browser.
+
+It needs an Upstash Redis database connected to the Vercel project (Storage in the dashboard), which adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`. The live site saves under `live:`, everything else under `test:`. To remove a record, delete its key, such as `live:record:streak`, in the Upstash data browser. To take a song off the page, remove it from the playlist.
+
+A new piece of clothing needs its name in `lib/stats-api.mjs` before its picks count. `node tools/stats/pictures.mjs` retakes the three pictures.

@@ -13,20 +13,21 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 // Real songs and photo emails need the keys in .env.local. Without them the page keeps its sample songs and says email is off.
 const keys = await readFile(join(here, '../.env.local'), 'utf8').catch(() => '');
-for (const [, key, value] of keys.matchAll(/^\s*((?:SPOTIFY|RESEND)_\w+|TO_EMAIL)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
+for (const [, key, value] of keys.matchAll(/^\s*((?:SPOTIFY|RESEND|KV)_\w+|TO_EMAIL)\s*=\s*(.*?)\s*$/gm)) process.env[key] ??= value.replace(/^(["'])(.*)\1$/, '$2');
 const { handleSongs } = await import('../lib/songs-api.mjs').catch(() => ({}));
 const { handleFit } = await import('../lib/fit-api.mjs').catch(() => ({}));
+const { handleStats } = await import('../lib/stats-api.mjs').catch(() => ({}));
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  const handle = path.startsWith('/api/songs') ? handleSongs : path === '/api/fit' ? handleFit : null;
+  const handle = path.startsWith('/api/songs') ? handleSongs : path === '/api/fit' ? handleFit : path.startsWith('/api/stats') ? handleStats : null;
   if (handle) {
     const post = req.method === 'POST';
     const answer = await handle(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, ...(post && { body: Readable.toWeb(req), duplex: 'half' }) }));
     res.writeHead(answer.status, { ...Object.fromEntries(answer.headers), 'cache-control': 'no-store' }).end(await answer.text());
     return;
   }
-  const file = normalize(join(root, path === '/' ? 'index.html' : path));
+  const file = normalize(join(root, path === '/' ? 'index.html' : path === '/stats' ? 'stats/index.html' : path));
   if (!file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
   try {
     const body = await readFile(file);

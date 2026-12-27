@@ -273,6 +273,7 @@ function pods() {
 }
 
 const gear = window.Gear({ V, mix, clamp, smooth, noise, mesh, cloth, canvas, B, after, front: () => front(), outer: () => coat() || front(), collar: () => ITEMS.tops.find(i => i.id === worn.tops)?.collar, skin: (x, y, z) => skin(x, y, z), onArm: b => window.WEAR.onArm(b) });
+// A new piece also needs its name in lib/stats-api.mjs, so that /stats can count it.
 const ITEMS = {
   tops: [
     { id: 'tee', name: 'Crew neck T', short: true, wear: 'tee', make: w => fabric({ color: '#fdfcf9', kind: 'knit', repeat: .018, seams: w + '_n.webp', rough: .92, sheen: .25, wear: w, top: true }) },
