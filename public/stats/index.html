@@ -18,7 +18,7 @@ h1,h2{font-weight:600;letter-spacing:-.03em;line-height:1.04;text-wrap:balance}
 a{color:inherit}:focus-visible{outline:2px solid currentColor;outline-offset:3px}[hidden]{display:none!important}
 header{padding:10px var(--side)}header a{display:inline-block;padding:10px 0;font-weight:600;font-size:15px;letter-spacing:-.02em;text-decoration:none}
 .top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px 40px;padding:26px var(--side) 34px}
-h1{font-size:clamp(44px,7vw,104px);letter-spacing:-.05em;line-height:.92}.top p{max-width:36ch;color:var(--dim);text-wrap:pretty}
+h1{font-size:clamp(44px,7vw,104px);letter-spacing:-.05em;line-height:.92}
 .sample{background:#fff;padding:10px var(--side);font-weight:500}
 .when{color:var(--dim);font-size:15px}
 /* one panel per sport, in the color it has on the main page */
@@ -62,7 +62,7 @@ header{padding:4px 16px}section{padding:44px 16px}.sample{padding-inline:16px}
 <header><a href="/">Jordan Campbell</a></header>
 <p class="sample" id="sample" hidden>Sample numbers, so you can see the page filled in.</p>
 <main>
-<div class="top"><h1>Go on, beat these</h1><p>Visitors set these with my stand-in. Places are a rough guess from the IP address, which I don't keep.</p></div>
+<div class="top"><h1>Go on, beat these</h1></div>
 <div class="sports" id="sports" aria-live="polite">
 <article class="sport" style="--bg:#b0b1ae"><div class="said" data-r="weight"><h2>Most weight in one visit</h2></div><div class="scene"><img src="/stats/gym.webp" style="--w:974;--x:549;--b:111" alt="My stand-in pressing a barbell overhead"></div></article>
 <article class="sport light" style="--bg:#2f4a34"><div class="said" data-r="streak"><h2>Longest juggling streak</h2></div><div class="scene"><img src="/stats/pitch.webp" style="--w:874;--x:560;--b:24" alt="My stand-in juggling a soccer ball in front of a goal"></div></article>
@@ -83,13 +83,13 @@ const when = r => { const p = el('p', '', 'when'); if (r.by) p.append(el('strong
 const UNIT = { weight: 'lb', streak: 'touches', shots: '' };
 
 function record(box, name, r) {
-  if (!r) return box.append(el('p', '0', 'num'), el('p', 'Nobody yet. It could be you.', 'when'));
+  if (!r) return box.append(el('p', '0', 'num'));
   const big = el('p', n(r.value), 'num'), unit = name === 'streak' && r.value === 1 ? 'touch' : UNIT[name];
   if (unit) big.append(el('small', unit));
   box.append(big, when(r));
 }
 function also(box, r, text, none) {
-  const p = el('div', r ? text(r) : none[0], 'also'); p.append(r ? when(r) : el('p', none[1], 'when')); box.append(p);
+  const p = el('div', r ? text(r) : none, 'also'); if (r) p.append(when(r)); box.append(p);
 }
 function pick({ id, name, count }) {
   const li = el('li'), img = el('img'); img.src = `/wear/shots/${id}.webp`; img.alt = '';
@@ -110,8 +110,8 @@ const hour = h => { const at = x => [x % 12 || 12, x % 24 < 12 ? 'AM' : 'PM'], [
   $('sample').hidden = !d.sample;
   document.querySelectorAll('.said').forEach(b => record(b, b.dataset.r, d.records[b.dataset.r]));
   const court = document.querySelector('[data-r=shots]');
-  also(court, d.records.percent, r => `Best percentage: ${r.value}%, ${r.made} of ${r.taken}`, ['Best percentage: nobody yet', `Takes at least ${d.minShots} shots.`]);
-  if (d.records.row) also(court, d.records.row, r => `Most in a row: ${n(r.value)}`);
+  also(court, d.records.percent, r => `Best percentage: ${r.value}%, ${r.made} of ${r.taken}`, 'Best percentage: 0%');
+  also(court, d.records.row, r => `Most in a row: ${n(r.value)}`, 'Most in a row: 0');
   $('picks').append(...d.picks.map(pick)); $('nopicks').textContent = 'Nothing yet.'; $('nopicks').hidden = d.picks.length > 0;
   if (d.look) { $('look').hidden = false; $('lookn').textContent = `Worn ${d.look.count === 1 ? 'once' : n(d.look.count) + ' times'}`; $('looks').append(...d.look.pieces.map(pick)); }
   if (d.least) { $('least').hidden = false; $('leasts').append(pick(d.least)); }
